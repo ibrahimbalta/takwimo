@@ -26,8 +26,16 @@ export async function GET() {
         },
       }),
     ]);
+
+    const serializedServices = services.map(({ imageData, ...rest }) => ({
+      ...rest,
+      hasUploadedImage: Boolean(imageData),
+      imagePreviewUrl:
+        rest.imageUrl || (imageData ? `/api/public/service-image/${rest.id}` : null),
+    }));
+
     return NextResponse.json({
-      services,
+      services: serializedServices,
       tenantSlug: tenant?.slug ?? "",
       publicBookingEnabled: tenant?.publicBookingEnabled ?? true,
       whatsappCatalog: {
@@ -52,6 +60,17 @@ const createServiceSchema = z.object({
   priceTry: z.number().int().min(0).max(1_000_000).default(0),
   depositTry: z.number().int().min(0).max(1_000_000).default(0),
   colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#059669"),
+  infoUrl: z.string().max(500).nullable().optional(),
+  imageUrl: z.string().max(1000).nullable().optional(),
+  imageData: z
+    .string()
+    .max(2_200_000, "Görsel boyutu en fazla 1.5 MB olmalıdır.")
+    .refine(
+      (v) => !v || /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(v),
+      "Yalnızca PNG, JPG veya WEBP görseli yüklenebilir."
+    )
+    .nullable()
+    .optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -60,6 +79,15 @@ export async function POST(req: NextRequest) {
     const parsed = createServiceSchema.safeParse(await req.json());
     if (!parsed.success) {
       throw new ApiError(400, parsed.error.issues[0]?.message ?? "Geçersiz hizmet verisi.");
+    }
+
+    const cleanInfoUrl = parsed.data.infoUrl?.trim() || null;
+    const cleanImageUrl = parsed.data.imageUrl?.trim() || null;
+    if (cleanInfoUrl && !isValidHttpUrl(cleanInfoUrl)) {
+      throw new ApiError(400, "Hizmet bilgi linki http:// veya https:// ile başlamalıdır.");
+    }
+    if (cleanImageUrl && !isValidHttpUrl(cleanImageUrl)) {
+      throw new ApiError(400, "Hizmet görsel linki http:// veya https:// ile başlamalıdır.");
     }
 
     const service = await prisma.service.create({
@@ -72,6 +100,9 @@ export async function POST(req: NextRequest) {
         priceTry: parsed.data.priceTry,
         depositTry: parsed.data.depositTry,
         colorHex: parsed.data.colorHex,
+        infoUrl: cleanInfoUrl,
+        imageUrl: cleanImageUrl,
+        imageData: parsed.data.imageData || null,
       },
     });
 

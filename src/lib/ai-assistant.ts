@@ -85,21 +85,115 @@ export async function transcribeWhatsappAudio(params: {
   }
 }
 
+function normalizeTrText(text: string): string {
+  return text
+    .toLocaleLowerCase("tr-TR")
+    .replace(/ı/g, "i")
+    .replace(/ğ/g, "g")
+    .replace(/ü/g, "u")
+    .replace(/ş/g, "s")
+    .replace(/ö/g, "o")
+    .replace(/ç/g, "c")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const STOP_WORDS = new Set([
+  "icin",
+  "hakkinda",
+  "bilgi",
+  "fiyat",
+  "fiyati",
+  "ucret",
+  "ucreti",
+  "kadar",
+  "nedir",
+  "nasil",
+  "randevu",
+  "almak",
+  "istiyorum",
+  "merhaba",
+  "selam",
+  "iyi",
+  "gunler",
+]);
+
+export function findMatchingServiceForQuery<
+  T extends { id: string; name: string; description?: string | null }
+>(inboundText: string, services: T[]): T | null {
+  const normQuery = normalizeTrText(inboundText);
+  if (!normQuery) return null;
+  const queryWords = new Set(normQuery.split(" ").filter((w) => w.length >= 3 && !STOP_WORDS.has(w)));
+
+  let bestMatch: T | null = null;
+  let bestScore = 0;
+
+  for (const svc of services) {
+    const normName = normalizeTrText(svc.name);
+    if (!normName) continue;
+
+    let score = 0;
+    if (normQuery.includes(normName)) {
+      score += 100 + normName.length;
+    } else {
+      const nameWords = normName.split(" ").filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+      for (const w of nameWords) {
+        if (queryWords.has(w)) score += 10;
+      }
+      // Require at least one meaningful word match from the service name
+      if (score === 0 && svc.description) {
+        const descWords = normalizeTrText(svc.description)
+          .split(" ")
+          .filter((w) => w.length >= 4 && !STOP_WORDS.has(w));
+        for (const w of descWords) {
+          if (queryWords.has(w)) score += 3;
+        }
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestMatch = svc;
+    }
+  }
+
+  return bestScore > 0 ? bestMatch : null;
+}
+
+export function isGeneralCatalogQuery(inboundText: string): boolean {
+  const norm = normalizeTrText(inboundText);
+  const triggers = [
+    "menu",
+    "katalog",
+    "fiyat listesi",
+    "urunler",
+    "hizmetleriniz",
+    "neler var",
+    "tum hizmet",
+  ];
+  return triggers.some((t) => norm.includes(t));
+}
+
 export function formatServiceSummaryForAi(
   services: Array<{
+    id?: string;
     name: string;
     description?: string | null;
     durationMinutes: number;
     isFixedPrice?: boolean;
     priceTry: number;
+    infoUrl?: string | null;
   }>
 ): string {
   return services
     .map((s) => {
+      const idPrefix = s.id ? `[ID:${s.id}] ` : "";
       const typeLabel = s.isFixedPrice ? "Sabit Fiyat" : `${s.durationMinutes} dk`;
       const priceLabel = s.priceTry > 0 ? `, ₺${s.priceTry.toLocaleString("tr-TR")}` : "";
       const descLabel = s.description ? ` - ${s.description}` : "";
-      return `${s.name} (${typeLabel}${priceLabel}${descLabel})`;
+      const urlLabel = s.infoUrl ? ` | Web: ${s.infoUrl}` : "";
+      return `${idPrefix}${s.name} (${typeLabel}${priceLabel}${descLabel})${urlLabel}`;
     })
     .join("; ");
 }
@@ -181,31 +275,27 @@ export async function maybeReplyWithAiReceptionist(params: {
   }
 
   let replyText = "";
+  let matchedServiceIdFromAi: string | null = null;
   const geminiKey = await getPlatformConfig("GEMINI_API_KEY");
 
   if (geminiKey) {
     try {
       const serviceSummary = formatServiceSummaryForAi(tenant.services);
 
-      const catalogInstruction =
-        catalogUrl || menuImageUrl
-          ? ` Müşteri ürünler, hizmetler, fiyatlar veya menü hakkında bilgi istiyorsa hizmet/fiyat bilgilerini paylaş${
-              catalogUrl ? " ve detaylı bilgi için web sitesi linkini ver" : ""
-            }${menuImageUrl ? " (görsel menü/katalog ayrıca iletilecektir)" : ""}.`
-          : "";
-
       const systemPrompt = [
         `Sen "${tenant.name}" işletmesinin 7/24 nazik Türkçe WhatsApp randevu ve müşteri bilgi asistanısın.`,
         `Çalışma saatleri: ${tenant.workStartHour} - ${tenant.workEndHour}.`,
         serviceSummary ? `Hizmetler ve Fiyatlar: ${serviceSummary}.` : "",
-        catalogUrl ? `Ürün & Hizmet Bilgi Web Sitesi: ${catalogUrl}` : "",
+        catalogUrl ? `Genel Ürün/Hizmet Web Sitesi: ${catalogUrl}` : "",
         tenant.whatsappCatalogEnabled && tenant.whatsappCatalogNote
-          ? `Ürün/Hizmet Katalog Notu: ${tenant.whatsappCatalogNote}`
+          ? `Genel Bilgi Notu: ${tenant.whatsappCatalogNote}`
           : "",
         freeSlots.length > 0 ? `Yarın (${dateStr}) için uygun örnek saatler: ${freeSlots.join(", ")}.` : "",
         `Online anında randevu linki: ${bookingUrl}`,
         tenant.aiSystemPrompt ? `İşletme talimatı: ${tenant.aiSystemPrompt}` : "",
-        `Kısa, samimi ve net Türkçe yanıt ver (maksimum 3-4 cümle). Müşteri randevu istiyorsa uygun saatleri ve online randevu linkini paylaş.${catalogInstruction}`,
+        "Kısa, samimi ve net Türkçe yanıt ver (maksimum 3-4 cümle).",
+        "Müşteri belirli bir hizmet hakkında bilgi veya fiyat soruyorsa, o hizmetin fiyat/detay bilgisini ve varsa o hizmete ait Web linkini paylaş; ayrıca cevabının EN SONUNA sadece [[SERVICE_ID:<hizmet_id>]] etiketini ekle (sistem bu etiketi temizleyip sadece o hizmetin görselini gönderecektir).",
+        "Müşteri belirli bir hizmet sormuyorsa (sadece selamlaşma, adres veya genel saat sorusuysa) [[SERVICE_ID:...]] etiketini KESİNLİKLE ekleme.",
       ]
         .filter(Boolean)
         .join("\n");
@@ -228,12 +318,24 @@ export async function maybeReplyWithAiReceptionist(params: {
         const json = (await res.json()) as {
           candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
         };
-        replyText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
+        const rawReply = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
+        const tagMatch = /\[\[SERVICE_ID:([^\]]+)\]\]/i.exec(rawReply);
+        if (tagMatch?.[1]) {
+          matchedServiceIdFromAi = tagMatch[1].trim();
+        }
+        replyText = rawReply.replace(/\[\[SERVICE_ID:[^\]]+\]\]/gi, "").trim();
       }
     } catch (err) {
       console.error("[AI_ASSISTANT_GEMINI_ERROR]", err);
     }
   }
+
+  const matchedService =
+    (matchedServiceIdFromAi
+      ? tenant.services.find((s) => s.id === matchedServiceIdFromAi) ?? null
+      : null) ?? findMatchingServiceForQuery(params.inboundText, tenant.services);
+
+  const generalCatalogRequested = !matchedService && isGeneralCatalogQuery(params.inboundText);
 
   // Smart Turkish fallback if Gemini key is not set or API fails
   if (!replyText) {
@@ -241,10 +343,25 @@ export async function maybeReplyWithAiReceptionist(params: {
       freeSlots.length > 0
         ? ` Yarın için ${freeSlots.slice(0, 3).join(", ")} saatlerimiz müsait görünüyor.`
         : "";
-    const catalogLinkNote = catalogUrl
-      ? ` Ürün ve hizmetlerimiz hakkında detaylı bilgi için web sitemizi inceleyebilirsiniz: ${catalogUrl}`
-      : "";
-    replyText = `Merhaba ${params.contactName}! ${tenant.name} olarak mesajınızı aldık.${slotNote}${catalogLinkNote} Hemen kendi saatinizi seçip onaylı randevu oluşturmak için linkimize tıklayabilirsiniz: ${bookingUrl}`;
+    if (matchedService) {
+      const priceText =
+        matchedService.priceTry > 0
+          ? ` fiyatı ₺${matchedService.priceTry.toLocaleString("tr-TR")}${
+              matchedService.isFixedPrice ? " (Sabit Fiyat)" : ` (${matchedService.durationMinutes} dk)`
+            }`
+          : "";
+      const descText = matchedService.description ? ` ${matchedService.description}.` : "";
+      const svcLinkText = matchedService.infoUrl
+        ? ` Detaylı bilgi: ${matchedService.infoUrl}`
+        : "";
+      replyText = `Merhaba ${params.contactName}! ${matchedService.name}${priceText}.${descText}${svcLinkText}${slotNote} Randevu oluşturmak için: ${bookingUrl}`;
+    } else {
+      const catalogLinkNote =
+        generalCatalogRequested && catalogUrl
+          ? ` Ürün ve hizmetlerimiz hakkında detaylı bilgi için web sitemizi inceleyebilirsiniz: ${catalogUrl}`
+          : "";
+      replyText = `Merhaba ${params.contactName}! ${tenant.name} olarak mesajınızı aldık.${slotNote}${catalogLinkNote} Hemen kendi saatinizi seçip onaylı randevu oluşturmak için linkimize tıklayabilirsiniz: ${bookingUrl}`;
+    }
   }
 
   const dispatch = await sendWhatsappMessage({
@@ -268,13 +385,35 @@ export async function maybeReplyWithAiReceptionist(params: {
       },
     });
 
-    if (tenant.whatsappCatalogEnabled && menuImageUrl) {
+    // Send ONLY the asked service's image (or general catalog image only when general menu/catalog is asked)
+    const serviceImageUrl = matchedService
+      ? matchedService.imageUrl ||
+        (matchedService.imageData ? `${baseAppUrl}/api/public/service-image/${matchedService.id}` : null)
+      : null;
+
+    const imageToSend = serviceImageUrl
+      ? {
+          url: serviceImageUrl,
+          caption: `📋 ${matchedService!.name}${
+            matchedService!.priceTry > 0
+              ? ` — ₺${matchedService!.priceTry.toLocaleString("tr-TR")}`
+              : ""
+          }`,
+        }
+      : generalCatalogRequested && tenant.whatsappCatalogEnabled && menuImageUrl
+      ? {
+          url: menuImageUrl,
+          caption: `📋 ${tenant.name} — Ürün & Hizmet Kataloğu`,
+        }
+      : null;
+
+    if (imageToSend) {
       const imgDispatch = await sendWhatsappMessage({
         tenantId: params.tenantId,
         toPhoneE164: params.contactPhoneE164,
         type: "IMAGE",
-        mediaUrl: menuImageUrl,
-        body: `📋 ${tenant.name} — Ürün & Hizmet Kataloğu`,
+        mediaUrl: imageToSend.url,
+        body: imageToSend.caption,
       });
       if (imgDispatch.ok) {
         await prisma.message.create({
@@ -284,7 +423,7 @@ export async function maybeReplyWithAiReceptionist(params: {
             waMessageId: imgDispatch.waMessageId ?? null,
             direction: "OUTBOUND",
             type: "TEXT",
-            body: `🖼️ [Menü / Katalog Görseli] ${menuImageUrl}`,
+            body: `🖼️ [${imageToSend.caption}] ${imageToSend.url}`,
             status: imgDispatch.status,
             isDemo: imgDispatch.mode === "DEMO",
           },
