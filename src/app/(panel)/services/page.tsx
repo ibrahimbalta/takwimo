@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Briefcase,
   Plus,
@@ -10,6 +10,12 @@ import {
   ExternalLink,
   Trash2,
   Sparkles,
+  Tag,
+  Globe,
+  Image as ImageIcon,
+  MessageSquare,
+  Upload,
+  X,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 
@@ -18,11 +24,23 @@ interface ServiceItem {
   name: string;
   description: string | null;
   durationMinutes: number;
+  isFixedPrice: boolean;
   priceTry: number;
   depositTry: number;
   colorHex: string;
   isActive: boolean;
 }
+
+interface WhatsappCatalogState {
+  enabled: boolean;
+  catalogUrl: string;
+  tenantWebsite: string;
+  menuImageUrl: string;
+  hasUploadedMenuImage: boolean;
+  catalogNote: string;
+}
+
+const MAX_IMAGE_BYTES = 1_500_000;
 
 export default function ServicesPage() {
   const [services, setServices] = useState<ServiceItem[]>([]);
@@ -30,11 +48,37 @@ export default function ServicesPage() {
   const [copied, setCopied] = useState(false);
 
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [isFixedPrice, setIsFixedPrice] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [priceTry, setPriceTry] = useState(0);
   const [depositTry, setDepositTry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // WhatsApp Catalog / Menu Sharing state
+  const [catalogEnabled, setCatalogEnabled] = useState(false);
+  const [catalogUrl, setCatalogUrl] = useState("");
+  const [tenantWebsite, setTenantWebsite] = useState("");
+  const [menuImageUrl, setMenuImageUrl] = useState("");
+  const [hasUploadedMenuImage, setHasUploadedMenuImage] = useState(false);
+  const [uploadedImageData, setUploadedImageData] = useState<string | null | undefined>(undefined);
+  const [catalogNote, setCatalogNote] = useState("");
+  const [savingCatalog, setSavingCatalog] = useState(false);
+  const [imageBust, setImageBust] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  function applyCatalogPayload(cat?: WhatsappCatalogState) {
+    if (!cat) return;
+    setCatalogEnabled(Boolean(cat.enabled));
+    setCatalogUrl(cat.catalogUrl ?? "");
+    setTenantWebsite(cat.tenantWebsite ?? "");
+    setMenuImageUrl(cat.menuImageUrl ?? "");
+    setHasUploadedMenuImage(Boolean(cat.hasUploadedMenuImage));
+    setUploadedImageData(undefined);
+    setCatalogNote(cat.catalogNote ?? "");
+  }
 
   async function reload() {
     const res = await fetch("/api/services");
@@ -42,6 +86,7 @@ export default function ServicesPage() {
       const json = await res.json();
       setServices(json.services ?? []);
       setTenantSlug(json.tenantSlug ?? "");
+      applyCatalogPayload(json.whatsappCatalog);
     }
   }
 
@@ -53,6 +98,7 @@ export default function ServicesPage() {
         if (!active || !json) return;
         setServices(json.services ?? []);
         setTenantSlug(json.tenantSlug ?? "");
+        applyCatalogPayload(json.whatsappCatalog);
       });
     return () => {
       active = false;
@@ -63,27 +109,93 @@ export default function ServicesPage() {
     e.preventDefault();
     setSaving(true);
     setFeedback(null);
+    setErrorMsg(null);
     try {
       const res = await fetch("/api/services", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
-          durationMinutes: Number(durationMinutes),
+          description: description.trim() || undefined,
+          isFixedPrice,
+          durationMinutes: isFixedPrice ? 30 : Number(durationMinutes),
           priceTry: Number(priceTry),
           depositTry: Number(depositTry),
         }),
       });
       if (res.ok) {
         setName("");
+        setDescription("");
+        setIsFixedPrice(false);
         setDurationMinutes(30);
         setPriceTry(0);
         setDepositTry(0);
         setFeedback("Hizmet kataloğa eklendi ve online randevu sayfanızda yayınlandı.");
         await reload();
+      } else {
+        const err = await res.json().catch(() => null);
+        setErrorMsg(err?.error ?? "Hizmet eklenemedi.");
       }
     } finally {
       setSaving(false);
+    }
+  }
+
+  function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    setErrorMsg(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setErrorMsg("Lütfen PNG, JPG veya WEBP formatında bir görsel seçin.");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setErrorMsg("Görsel boyutu en fazla 1.5 MB olabilir.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setUploadedImageData(reader.result);
+        setMenuImageUrl("");
+        setHasUploadedMenuImage(true);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleSaveCatalog(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingCatalog(true);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      const payload: Record<string, unknown> = {
+        whatsappCatalogEnabled: catalogEnabled,
+        whatsappCatalogUrl: catalogUrl.trim() || null,
+        whatsappMenuImageUrl: menuImageUrl.trim() || null,
+        whatsappCatalogNote: catalogNote.trim() || null,
+      };
+      if (uploadedImageData !== undefined) {
+        payload.whatsappMenuImageData = uploadedImageData;
+      }
+
+      const res = await fetch("/api/services", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        applyCatalogPayload(json.whatsappCatalog);
+        setImageBust((prev) => prev + 1);
+        setFeedback("WhatsApp ürün/hizmet ve görsel menü ayarları kaydedildi.");
+      } else {
+        const err = await res.json().catch(() => null);
+        setErrorMsg(err?.error ?? "Ayarlar kaydedilemedi.");
+      }
+    } finally {
+      setSavingCatalog(false);
     }
   }
 
@@ -108,13 +220,22 @@ export default function ServicesPage() {
       ? `/r/${tenantSlug}`
       : "";
 
+  const previewImageSrc =
+    uploadedImageData && uploadedImageData !== null
+      ? uploadedImageData
+      : menuImageUrl.trim()
+      ? menuImageUrl.trim()
+      : hasUploadedMenuImage && tenantSlug
+      ? `/api/public/menu-image/${tenantSlug}?v=${imageBust}`
+      : null;
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Hizmet Kataloğu & Online Randevu Linki</h1>
         <p className="hidden sm:block text-sm text-slate-500 mt-0.5">
-          İşlem sürelerini, fiyatları ve isteğe bağlı kapora tutarlarını tanımlayın; müşterileriniz
-          online linkinizden 7/24 kendi randevusunu alsın.
+          Süreli veya sabit fiyatlı hizmetlerinizi tanımlayın; dilerseniz WhatsApp cevaplarında web
+          sitenizi ve görsel menünüzü de otomatik paylaşın.
         </p>
       </div>
 
@@ -160,6 +281,12 @@ export default function ServicesPage() {
         </div>
       )}
 
+      {errorMsg && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+          {errorMsg}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Create Service Form */}
         <form
@@ -171,6 +298,37 @@ export default function ServicesPage() {
             <h2 className="text-sm font-bold text-slate-900">Yeni Hizmet Ekle</h2>
           </div>
 
+          {/* Pricing / Duration Type Toggle */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Hizmet Türü</label>
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100">
+              <button
+                type="button"
+                onClick={() => setIsFixedPrice(false)}
+                className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-all ${
+                  !isFixedPrice
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                Süreli Hizmet
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsFixedPrice(true)}
+                className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-all ${
+                  isFixedPrice
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Tag className="w-3.5 h-3.5 text-emerald-600" />
+                Sabit Fiyatlı
+              </button>
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Hizmet Adı</label>
             <input
@@ -178,31 +336,50 @@ export default function ServicesPage() {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Örn: Diş Taşı Temizliği / Cilt Bakımı"
+              placeholder={
+                isFixedPrice
+                  ? "Örn: Bilgisayar Formatı / Ekran Değişimi"
+                  : "Örn: Diş Taşı Temizliği / Cilt Bakımı"
+              }
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Açıklama <span className="text-slate-400 font-normal">(Opsiyonel)</span>
+            </label>
+            <input
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Örn: Sürücü kurulumu ve yedekleme dahil"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+
+          <div className={`grid gap-2.5 ${isFixedPrice ? "grid-cols-2" : "grid-cols-3"}`}>
+            {!isFixedPrice && (
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Süre (dk)
+                </label>
+                <select
+                  value={durationMinutes}
+                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                  className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                >
+                  {[15, 30, 45, 60, 90, 120].map((d) => (
+                    <option key={d} value={d}>
+                      {d} dk
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                Süre (dk)
-              </label>
-              <select
-                value={durationMinutes}
-                onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white"
-              >
-                {[15, 30, 45, 60, 90, 120].map((d) => (
-                  <option key={d} value={d}>
-                    {d} dk
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                Fiyat (₺)
+                {isFixedPrice ? "Sabit Fiyat (₺)" : "Fiyat (₺)"}
               </label>
               <input
                 type="number"
@@ -236,7 +413,7 @@ export default function ServicesPage() {
         </form>
 
         {/* Service List */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 space-y-3 h-fit">
           <div className="flex items-center gap-2">
             <Briefcase className="w-4 h-4 text-emerald-600" />
             <h2 className="text-sm font-bold text-slate-900">
@@ -246,22 +423,34 @@ export default function ServicesPage() {
 
           {services.length === 0 ? (
             <p className="text-xs text-slate-500 py-6 text-center">
-              Henüz hizmet eklenmedi. Soldan ilk hizmetinizi ekleyin (örneğin Ön Görüşme · 30 dk).
+              Henüz hizmet eklenmedi. Soldan süreli veya sabit fiyatlı ilk hizmetinizi ekleyin.
             </p>
           ) : (
             <div className="divide-y divide-slate-100">
               {services.map((s) => (
                 <div key={s.id} className="py-3 flex items-center justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-900">{s.name}</p>
-                    <p className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-emerald-600" />
-                        {s.durationMinutes} dk
-                      </span>
+                    {s.description && (
+                      <p className="text-xs text-slate-500 mt-0.5 truncate">{s.description}</p>
+                    )}
+                    <p className="text-xs text-slate-500 flex flex-wrap items-center gap-2 mt-1">
+                      {s.isFixedPrice ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                          <Tag className="w-3 h-3" />
+                          Sabit Fiyat
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                          {s.durationMinutes} dk
+                        </span>
+                      )}
                       <span>·</span>
                       <span className="font-semibold text-slate-700">
-                        {s.priceTry > 0 ? `₺${s.priceTry.toLocaleString("tr-TR")}` : "Ücretsiz / Belirtilmedi"}
+                        {s.priceTry > 0
+                          ? `₺${s.priceTry.toLocaleString("tr-TR")}`
+                          : "Ücretsiz / Belirtilmedi"}
                       </span>
                       {s.depositTry > 0 && (
                         <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] font-bold">
@@ -274,7 +463,7 @@ export default function ServicesPage() {
                     type="button"
                     aria-label={`${s.name} hizmetini sil`}
                     onClick={() => setPendingDelete(s)}
-                    className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -284,6 +473,169 @@ export default function ServicesPage() {
           )}
         </div>
       </div>
+
+      {/* Optional WhatsApp Product/Service Website & Visual Menu Sharing */}
+      <form
+        onSubmit={handleSaveCatalog}
+        className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-700 shrink-0">
+              <MessageSquare className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                WhatsApp Ürün, Hizmet &amp; Görsel Menü Paylaşımı (İsteğe Bağlı)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Müşteriler WhatsApp&apos;tan ürün veya hizmet sorduğunda, otomatik cevapta web
+                siteniz ve görsel menü/fiyat listeniz de gönderilsin.
+              </p>
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 cursor-pointer shrink-0 select-none">
+            <input
+              type="checkbox"
+              checked={catalogEnabled}
+              onChange={(e) => setCatalogEnabled(e.target.checked)}
+              className="sr-only peer"
+            />
+            <div className="w-10 h-5 bg-slate-200 peer-checked:bg-emerald-600 rounded-full relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-transform peer-checked:after:translate-x-5" />
+            <span className="text-xs font-bold text-slate-700">
+              {catalogEnabled ? "Aktif" : "Pasif"}
+            </span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+          <div className="space-y-3">
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1">
+                <Globe className="w-3.5 h-3.5 text-emerald-600" />
+                Ürün / Hizmet Bilgi Web Sitesi Linki
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={catalogUrl}
+                  onChange={(e) => setCatalogUrl(e.target.value)}
+                  placeholder={tenantWebsite || "https://isletmeniz.com/hizmetler"}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+                {tenantWebsite && !catalogUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogUrl(tenantWebsite)}
+                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap"
+                  >
+                    Siteyi Kullan
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1">
+                Boş bırakılırsa İşletme Ayarları&apos;ndaki web siteniz (varsa) kullanılır.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                WhatsApp Bilgilendirme Notu <span className="text-slate-400 font-normal">(Opsiyonel)</span>
+              </label>
+              <textarea
+                rows={3}
+                value={catalogNote}
+                onChange={(e) => setCatalogNote(e.target.value)}
+                placeholder="Örn: Tüm bilgisayar bakım işlemlerimiz 6 ay garantilidir. Güncel menü ve kampanyalarımız için görseli inceleyebilirsiniz."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1">
+                <ImageIcon className="w-3.5 h-3.5 text-emerald-600" />
+                Görsel Menü / Fiyat Listesi / Katalog
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="url"
+                  value={menuImageUrl}
+                  onChange={(e) => {
+                    setMenuImageUrl(e.target.value);
+                    if (e.target.value.trim()) {
+                      setUploadedImageData(null);
+                      setHasUploadedMenuImage(false);
+                    }
+                  }}
+                  placeholder="https://.../menu.jpg veya sağdan görsel yükleyin"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleImageUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Görsel Yükle
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1">
+                PNG, JPG veya WEBP (en fazla 1.5 MB) yükleyebilir ya da doğrudan görsel linki
+                girebilirsiniz.
+              </p>
+            </div>
+
+            {previewImageSrc && (
+              <div className="relative inline-flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewImageSrc}
+                  alt="Menü / Katalog Önizleme"
+                  className="w-16 h-16 rounded-lg object-cover border border-slate-200 bg-white"
+                />
+                <div className="text-xs text-slate-600 pr-6">
+                  <p className="font-semibold text-slate-800">Menü / Katalog Görseli Hazır</p>
+                  <p className="text-[11px] text-slate-500">
+                    WhatsApp cevaplarında müşteriye gönderilir.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Görseli kaldır"
+                  onClick={() => {
+                    setMenuImageUrl("");
+                    setUploadedImageData(null);
+                    setHasUploadedMenuImage(false);
+                  }}
+                  className="absolute top-1.5 right-1.5 p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-1">
+          <button
+            type="submit"
+            disabled={savingCatalog}
+            className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-60"
+          >
+            {savingCatalog ? "Kaydediliyor..." : "WhatsApp Paylaşım Ayarlarını Kaydet"}
+          </button>
+        </div>
+      </form>
 
       <ConfirmDialog
         open={Boolean(pendingDelete)}

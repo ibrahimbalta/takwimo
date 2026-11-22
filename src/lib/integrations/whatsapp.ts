@@ -5,8 +5,9 @@ import { decryptSecret } from "@/lib/crypto";
 export interface SendWhatsappParams {
   tenantId: string;
   toPhoneE164: string;
-  type: "TEXT" | "TEMPLATE";
+  type: "TEXT" | "TEMPLATE" | "IMAGE";
   body: string;
+  mediaUrl?: string;
   templateName?: string;
   templateLanguage?: string;
   templateVariables?: string[];
@@ -27,13 +28,27 @@ export interface SendWhatsappResult {
  */
 export function buildWhatsappCloudPayload(params: {
   toPhoneE164: string;
-  type: "TEXT" | "TEMPLATE";
+  type: "TEXT" | "TEMPLATE" | "IMAGE";
   body: string;
+  mediaUrl?: string;
   templateName?: string;
   templateLanguage?: string;
   templateVariables?: string[];
 }) {
   const toDigits = params.toPhoneE164.replace(/\D/g, "");
+
+  if (params.type === "IMAGE" && params.mediaUrl) {
+    return {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: toDigits,
+      type: "image",
+      image: {
+        link: params.mediaUrl,
+        ...(params.body ? { caption: params.body.slice(0, 1024) } : {}),
+      },
+    };
+  }
 
   if (params.type === "TEMPLATE" && params.templateName) {
     const cleanVars = (params.templateVariables ?? []).map((v) => String(v ?? "").trim());

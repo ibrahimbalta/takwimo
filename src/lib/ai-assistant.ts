@@ -85,10 +85,30 @@ export async function transcribeWhatsappAudio(params: {
   }
 }
 
+export function formatServiceSummaryForAi(
+  services: Array<{
+    name: string;
+    description?: string | null;
+    durationMinutes: number;
+    isFixedPrice?: boolean;
+    priceTry: number;
+  }>
+): string {
+  return services
+    .map((s) => {
+      const typeLabel = s.isFixedPrice ? "Sabit Fiyat" : `${s.durationMinutes} dk`;
+      const priceLabel = s.priceTry > 0 ? `, ₺${s.priceTry.toLocaleString("tr-TR")}` : "";
+      const descLabel = s.description ? ` - ${s.description}` : "";
+      return `${s.name} (${typeLabel}${priceLabel}${descLabel})`;
+    })
+    .join("; ");
+}
+
 /**
  * 7/24 AI WhatsApp Receptionist:
  * Checks tenant.aiAssistantMode (ALWAYS | AFTER_HOURS), reads real Google Calendar + Takwimo availability,
  * and replies warmly in Turkish with available slots and the business's online booking link (/r/[slug]).
+ * Optionally includes product/service website info and visual menu/catalog image when enabled.
  */
 export async function maybeReplyWithAiReceptionist(params: {
   tenantId: string;
@@ -100,7 +120,7 @@ export async function maybeReplyWithAiReceptionist(params: {
   const tenant = await prisma.tenant.findUnique({
     where: { id: params.tenantId },
     include: {
-      services: { where: { isActive: true }, take: 8 },
+      services: { where: { isActive: true }, take: 25 },
       memberships: {
         where: { isActive: true },
         include: { user: { select: { name: true } } },
@@ -119,7 +139,16 @@ export async function maybeReplyWithAiReceptionist(params: {
 
   const appUrl =
     (await getPlatformConfig("NEXT_PUBLIC_APP_URL")) ?? "https://takwimo.vercel.app";
-  const bookingUrl = `${appUrl.replace(/\/$/, "")}/r/${tenant.slug}`;
+  const baseAppUrl = appUrl.replace(/\/$/, "");
+  const bookingUrl = `${baseAppUrl}/r/${tenant.slug}`;
+
+  const catalogUrl = tenant.whatsappCatalogEnabled
+    ? tenant.whatsappCatalogUrl || tenant.website || null
+    : null;
+  const menuImageUrl = tenant.whatsappCatalogEnabled
+    ? tenant.whatsappMenuImageUrl ||
+      (tenant.whatsappMenuImageData ? `${baseAppUrl}/api/public/menu-image/${tenant.slug}` : null)
+    : null;
 
   // Calculate tomorrow's sample free slots for primary specialist
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -156,18 +185,27 @@ export async function maybeReplyWithAiReceptionist(params: {
 
   if (geminiKey) {
     try {
-      const serviceSummary = tenant.services
-        .map((s) => `${s.name} (${s.durationMinutes} dk${s.priceTry ? `, ₺${s.priceTry}` : ""})`)
-        .join(", ");
+      const serviceSummary = formatServiceSummaryForAi(tenant.services);
+
+      const catalogInstruction =
+        catalogUrl || menuImageUrl
+          ? ` Müşteri ürünler, hizmetler, fiyatlar veya menü hakkında bilgi istiyorsa hizmet/fiyat bilgilerini paylaş${
+              catalogUrl ? " ve detaylı bilgi için web sitesi linkini ver" : ""
+            }${menuImageUrl ? " (görsel menü/katalog ayrıca iletilecektir)" : ""}.`
+          : "";
 
       const systemPrompt = [
-        `Sen "${tenant.name}" işletmesinin 7/24 nazik Türkçe WhatsApp randevu asistanısın.`,
+        `Sen "${tenant.name}" işletmesinin 7/24 nazik Türkçe WhatsApp randevu ve müşteri bilgi asistanısın.`,
         `Çalışma saatleri: ${tenant.workStartHour} - ${tenant.workEndHour}.`,
-        serviceSummary ? `Hizmetler: ${serviceSummary}.` : "",
+        serviceSummary ? `Hizmetler ve Fiyatlar: ${serviceSummary}.` : "",
+        catalogUrl ? `Ürün & Hizmet Bilgi Web Sitesi: ${catalogUrl}` : "",
+        tenant.whatsappCatalogEnabled && tenant.whatsappCatalogNote
+          ? `Ürün/Hizmet Katalog Notu: ${tenant.whatsappCatalogNote}`
+          : "",
         freeSlots.length > 0 ? `Yarın (${dateStr}) için uygun örnek saatler: ${freeSlots.join(", ")}.` : "",
         `Online anında randevu linki: ${bookingUrl}`,
         tenant.aiSystemPrompt ? `İşletme talimatı: ${tenant.aiSystemPrompt}` : "",
-        "Kısa, samimi ve net Türkçe yanıt ver (maksimum 3-4 cümle). Müşteri randevu istiyorsa uygun saatleri ve online randevu linkini paylaş.",
+        `Kısa, samimi ve net Türkçe yanıt ver (maksimum 3-4 cümle). Müşteri randevu istiyorsa uygun saatleri ve online randevu linkini paylaş.${catalogInstruction}`,
       ]
         .filter(Boolean)
         .join("\n");
@@ -203,7 +241,10 @@ export async function maybeReplyWithAiReceptionist(params: {
       freeSlots.length > 0
         ? ` Yarın için ${freeSlots.slice(0, 3).join(", ")} saatlerimiz müsait görünüyor.`
         : "";
-    replyText = `Merhaba ${params.contactName}! ${tenant.name} olarak mesajınızı aldık.${slotNote} Hemen kendi saatinizi seçip onaylı randevu oluşturmak için linkimize tıklayabilirsiniz: ${bookingUrl}`;
+    const catalogLinkNote = catalogUrl
+      ? ` Ürün ve hizmetlerimiz hakkında detaylı bilgi için web sitemizi inceleyebilirsiniz: ${catalogUrl}`
+      : "";
+    replyText = `Merhaba ${params.contactName}! ${tenant.name} olarak mesajınızı aldık.${slotNote}${catalogLinkNote} Hemen kendi saatinizi seçip onaylı randevu oluşturmak için linkimize tıklayabilirsiniz: ${bookingUrl}`;
   }
 
   const dispatch = await sendWhatsappMessage({
@@ -226,6 +267,31 @@ export async function maybeReplyWithAiReceptionist(params: {
         isDemo: dispatch.mode === "DEMO",
       },
     });
+
+    if (tenant.whatsappCatalogEnabled && menuImageUrl) {
+      const imgDispatch = await sendWhatsappMessage({
+        tenantId: params.tenantId,
+        toPhoneE164: params.contactPhoneE164,
+        type: "IMAGE",
+        mediaUrl: menuImageUrl,
+        body: `📋 ${tenant.name} — Ürün & Hizmet Kataloğu`,
+      });
+      if (imgDispatch.ok) {
+        await prisma.message.create({
+          data: {
+            tenantId: params.tenantId,
+            conversationId: params.conversationId,
+            waMessageId: imgDispatch.waMessageId ?? null,
+            direction: "OUTBOUND",
+            type: "TEXT",
+            body: `🖼️ [Menü / Katalog Görseli] ${menuImageUrl}`,
+            status: imgDispatch.status,
+            isDemo: imgDispatch.mode === "DEMO",
+          },
+        });
+      }
+    }
+
     await prisma.conversation.update({
       where: { id: params.conversationId },
       data: { lastMessageAt: new Date() },

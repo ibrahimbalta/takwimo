@@ -32,6 +32,11 @@ model Tenant {
   googleReviewUrl      String?
   aiAssistantMode      String    @default("OFF") // OFF | AFTER_HOURS | ALWAYS
   aiSystemPrompt       String?
+  whatsappCatalogEnabled Boolean @default(false)
+  whatsappCatalogUrl     String?
+  whatsappMenuImageUrl   String?
+  whatsappMenuImageData  String?
+  whatsappCatalogNote    String?
   reengagementDays     Int       @default(180)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
@@ -361,6 +366,7 @@ model Service {
   name            String
   description     String?
   durationMinutes Int      @default(30)
+  isFixedPrice    Boolean  @default(false)
   priceTry        Int      @default(0)
   depositTry      Int      @default(0)
   colorHex        String   @default("#059669")

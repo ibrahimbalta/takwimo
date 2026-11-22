@@ -7,6 +7,7 @@ const updateServiceSchema = z.object({
   name: z.string().min(2).optional(),
   description: z.string().nullable().optional(),
   durationMinutes: z.number().int().min(10).max(480).optional(),
+  isFixedPrice: z.boolean().optional(),
   priceTry: z.number().int().min(0).max(1_000_000).optional(),
   depositTry: z.number().int().min(0).max(1_000_000).optional(),
   colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),

@@ -19,6 +19,7 @@ interface PublicService {
   name: string;
   description: string | null;
   durationMinutes: number;
+  isFixedPrice?: boolean;
   priceTry: number;
   depositTry: number;
   colorHex: string;
@@ -277,10 +278,21 @@ export default function PublicOnlineBookingPage() {
                         )}
                       </div>
                       <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-emerald-600" />
-                        {svc.durationMinutes} dakika
+                        {svc.isFixedPrice ? (
+                          <span className="font-medium text-emerald-700">Sabit Fiyat</span>
+                        ) : (
+                          <>
+                            <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                            {svc.durationMinutes} dakika
+                          </>
+                        )}
                         {svc.depositTry > 0 ? ` · ₺${svc.depositTry} kapora` : ""}
                       </p>
+                      {svc.description && (
+                        <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">
+                          {svc.description}
+                        </p>
+                      )}
                     </button>
                   );
                 })}

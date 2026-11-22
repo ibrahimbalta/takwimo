@@ -34,6 +34,7 @@ interface ServiceOption {
   id: string;
   name: string;
   durationMinutes: number;
+  isFixedPrice?: boolean;
   priceTry: number;
   colorHex: string;
   isActive: boolean;
@@ -1248,7 +1249,7 @@ export default function CalendarPage() {
                     <option value="">Hizmet seçin veya özel başlık yazın</option>
                     {services.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} ({s.durationMinutes} dk · ₺{s.priceTry})
+                        {s.name} ({s.isFixedPrice ? "Sabit Fiyat" : `${s.durationMinutes} dk`} · ₺{s.priceTry})
                       </option>
                     ))}
                   </select>
