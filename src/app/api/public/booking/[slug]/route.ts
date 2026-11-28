@@ -9,6 +9,8 @@ import {
 } from "@/lib/integrations/google-calendar";
 import { scheduleAppointmentAutomations } from "@/lib/automation-engine";
 import { checkRateLimitAsync } from "@/lib/rate-limit";
+import { assertAppointmentLimit } from "@/lib/plan-limits";
+import { ApiError } from "@/lib/tenant-guard";
 
 function parseHHMM(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
@@ -173,6 +175,18 @@ export async function POST(
   const tenant = await prisma.tenant.findUnique({ where: { slug } });
   if (!tenant || tenant.isSuspended || !tenant.publicBookingEnabled) {
     return NextResponse.json({ error: "Online randevu kapalı." }, { status: 404 });
+  }
+
+  try {
+    await assertAppointmentLimit(
+      tenant.id,
+      "Bu işletmenin aylık online randevu kotası dolmuştur."
+    );
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
+    }
+    throw err;
   }
 
   const parsed = publicBookSchema.safeParse(await req.json());

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole, ApiError, handleApiError } from "@/lib/tenant-guard";
 import { hashToken } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
+import { assertPlanTier } from "@/lib/plan-limits";
 
 const anonymizeSchema = z.object({
   contactId: z.string().min(1),
@@ -16,6 +17,7 @@ const anonymizeSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const session = await requireRole(["OWNER", "ADMIN"]);
+    await assertPlanTier(session.tenantId, ["BUSINESS", "ENTERPRISE"], "KVKK veri anonimleştirme");
     const parsed = anonymizeSchema.safeParse(await req.json());
     if (!parsed.success) {
       throw new ApiError(400, "Geçersiz müşteri ID.");

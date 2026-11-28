@@ -6,6 +6,7 @@ import { requireAuth, ApiError, handleApiError } from "@/lib/tenant-guard";
 import { checkMemberCalendarConflict, syncAppointmentToGoogle } from "@/lib/integrations/google-calendar";
 import { scheduleAppointmentAutomations } from "@/lib/automation-engine";
 import { recordAuditLog } from "@/lib/audit";
+import { assertAppointmentLimit } from "@/lib/plan-limits";
 
 function getIstanbulDateKey(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -119,6 +120,8 @@ export async function POST(req: NextRequest) {
     if (endAt <= startAt) {
       throw new ApiError(400, "Bitiş saati başlangıç saatinden sonra olmalıdır.");
     }
+
+    await assertAppointmentLimit(session.tenantId);
 
     const idempotencyKey = parsed.data.idempotencyKey ?? crypto.randomUUID();
     const existingIdem = await prisma.appointment.findUnique({

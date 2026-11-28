@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, ApiError, handleApiError } from "@/lib/tenant-guard";
 import { recordAuditLog } from "@/lib/audit";
+import { assertContactLimit } from "@/lib/plan-limits";
 
 const ARCHIVE_TAG = "__ARCHIVED__";
 
@@ -213,6 +214,14 @@ export async function POST(req: NextRequest) {
     }
 
     const phoneE164 = normalizePhone(parsed.data.phoneE164);
+
+    const existingContact = await prisma.contact.findUnique({
+      where: { tenantId_phoneE164: { tenantId: session.tenantId, phoneE164 } },
+      select: { id: true },
+    });
+    if (!existingContact) {
+      await assertContactLimit(session.tenantId, 1);
+    }
 
     if (parsed.data.assignedMembershipId) {
       const targetMember = await prisma.membership.findFirst({

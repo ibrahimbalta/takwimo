@@ -6,6 +6,7 @@ import { generateSecureToken } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
 import { sendTeamInviteEmail } from "@/lib/email";
 import { getPlanById } from "@/lib/plans";
+import { assertSeatLimit } from "@/lib/plan-limits";
 
 export async function GET() {
   try {
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
     }
 
     const email = parsed.data.email.toLowerCase().trim();
-    const [existingMember, tenant, activeSeatsCount] = await Promise.all([
+    const [existingMember, tenant] = await Promise.all([
       prisma.membership.findFirst({
         where: { tenantId: session.tenantId, user: { email } },
       }),
@@ -57,23 +58,13 @@ export async function POST(req: NextRequest) {
         where: { id: session.tenantId },
         select: { name: true, planTier: true },
       }),
-      prisma.membership.count({
-        where: { tenantId: session.tenantId, isActive: true },
-      }),
     ]);
 
     if (existingMember) {
       throw new ApiError(409, "Bu kullanıcı zaten ekibin bir üyesi.");
     }
 
-    const plan = getPlanById(tenant?.planTier);
-    if (activeSeatsCount >= plan.limits.maxSeats) {
-      throw new ApiError(
-        403,
-        `${plan.name} paketinizin ekip koltuğu sınırına (${plan.limits.maxSeats}) ulaştınız. Daha fazla üye eklemek için Abonelik & Plan sayfasından paketinizi yükseltin.`,
-        "SEAT_LIMIT_REACHED"
-      );
-    }
+    await assertSeatLimit(session.tenantId);
 
     const { raw, hash } = generateSecureToken();
     const invitation = await prisma.invitation.create({

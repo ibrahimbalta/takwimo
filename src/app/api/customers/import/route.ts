@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole, ApiError, handleApiError } from "@/lib/tenant-guard";
 import { recordAuditLog } from "@/lib/audit";
+import { assertContactLimit } from "@/lib/plan-limits";
 
 const importSchema = z.object({
   rows: z
@@ -33,6 +34,23 @@ export async function POST(req: NextRequest) {
     const parsed = importSchema.safeParse(await req.json());
     if (!parsed.success) {
       throw new ApiError(400, "Geçersiz içe aktarma formatı.");
+    }
+
+    const validPhones = Array.from(
+      new Set(
+        parsed.data.rows
+          .map((r) => normalizeTrPhone(r.phone))
+          .filter((p): p is string => Boolean(p))
+      )
+    );
+    if (validPhones.length > 0) {
+      const existingPhones = await prisma.contact.findMany({
+        where: { tenantId: session.tenantId, phoneE164: { in: validPhones } },
+        select: { phoneE164: true },
+      });
+      const existingSet = new Set(existingPhones.map((c) => c.phoneE164));
+      const newCount = validPhones.filter((p) => !existingSet.has(p)).length;
+      await assertContactLimit(session.tenantId, newCount);
     }
 
     let imported = 0;

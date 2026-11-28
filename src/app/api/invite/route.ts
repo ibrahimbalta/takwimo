@@ -6,6 +6,7 @@ import { hashToken } from "@/lib/crypto";
 import { setSessionCookie, type TenantRole } from "@/lib/session";
 import { recordAuditLog } from "@/lib/audit";
 import { ApiError, handleApiError } from "@/lib/tenant-guard";
+import { assertSeatLimit } from "@/lib/plan-limits";
 
 export async function GET(req: NextRequest) {
   try {
@@ -56,6 +57,8 @@ export async function POST(req: NextRequest) {
     if (!invitation || invitation.acceptedAt || invitation.expiresAt < new Date()) {
       throw new ApiError(404, "Davet bağlantısı geçersiz veya süresi dolmuş.");
     }
+
+    await assertSeatLimit(invitation.tenantId);
 
     const passwordHash = await bcrypt.hash(parsed.data.password, 10);
 

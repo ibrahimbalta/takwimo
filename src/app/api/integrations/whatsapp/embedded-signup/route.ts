@@ -5,6 +5,7 @@ import { requireRole, ApiError, handleApiError } from "@/lib/tenant-guard";
 import { encryptSecret } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
 import { getPlatformConfigMap } from "@/lib/platform-config";
+import { assertLiveWhatsappAllowed } from "@/lib/plan-limits";
 
 const embeddedSignupSchema = z
   .object({
@@ -26,6 +27,7 @@ const embeddedSignupSchema = z
 export async function POST(req: NextRequest) {
   try {
     const session = await requireRole(["OWNER", "ADMIN"]);
+    await assertLiveWhatsappAllowed(session.tenantId);
 
     const cfg = await getPlatformConfigMap(["META_APP_ID", "META_APP_SECRET"]);
     const appId = cfg.META_APP_ID;
