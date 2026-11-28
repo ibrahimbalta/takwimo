@@ -6,6 +6,14 @@ import { recordAuditLog } from "@/lib/audit";
 
 const ARCHIVE_TAG = "__ARCHIVED__";
 
+function normalizePhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("90") && digits.length === 12) return `+${digits}`;
+  if (digits.startsWith("0") && digits.length === 11) return `+9${digits}`;
+  if (digits.length === 10 && digits.startsWith("5")) return `+90${digits}`;
+  return `+${digits}`;
+}
+
 async function assertStaffCanAccessContact(
   tenantId: string,
   contactId: string,
@@ -235,6 +243,16 @@ export async function GET(
 
 const updateContactSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
+  phoneE164: z
+    .string()
+    .refine(
+      (val) => {
+        const digits = val.replace(/\D/g, "");
+        return digits.length >= 10 && digits.length <= 15;
+      },
+      { message: "Geçerli bir telefon numarası girin (en az 10 rakam)." }
+    )
+    .optional(),
   notes: z.string().max(2000).nullable().optional(),
   tags: z.string().max(400).optional(),
   assignedMembershipId: z.string().nullable().optional(),
@@ -286,6 +304,28 @@ export async function PATCH(
       }
     }
 
+    let normalizedPhone: string | undefined = undefined;
+    if (parsed.data.phoneE164 !== undefined) {
+      normalizedPhone = normalizePhone(parsed.data.phoneE164);
+      if (normalizedPhone !== existing.phoneE164) {
+        const duplicate = await prisma.contact.findFirst({
+          where: {
+            tenantId: session.tenantId,
+            phoneE164: normalizedPhone,
+            id: { not: existing.id },
+          },
+          select: { id: true },
+        });
+        if (duplicate) {
+          throw new ApiError(
+            409,
+            "Bu telefon numarası başka bir müşteride zaten kayıtlı.",
+            "DUPLICATE_PHONE"
+          );
+        }
+      }
+    }
+
     let sanitizedTags: string | undefined = undefined;
     if (parsed.data.tags !== undefined) {
       const wasArchived = existing.tags
@@ -304,6 +344,7 @@ export async function PATCH(
       where: { id: existing.id },
       data: {
         ...(parsed.data.name ? { name: parsed.data.name.trim() } : {}),
+        ...(normalizedPhone ? { phoneE164: normalizedPhone } : {}),
         ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes?.trim() || null } : {}),
         ...(sanitizedTags !== undefined ? { tags: sanitizedTags } : {}),
       },

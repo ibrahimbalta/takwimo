@@ -176,6 +176,7 @@ export default function CustomersCrmPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
   const [editNotes, setEditNotes] = useState("");
   const [editTagList, setEditTagList] = useState<string[]>([]);
   const [newTagInput, setNewTagInput] = useState("");
@@ -306,6 +307,7 @@ export default function CustomersCrmPage() {
       const json = (await res.json()) as CustomerDetailPayload;
       setDetail(json);
       setEditName(json.contact.name);
+      setEditPhone(json.contact.phoneE164);
       setEditNotes(json.contact.notes ?? "");
       setEditTagList(parseTags(json.contact.tags));
       setEditMemberId(json.contact.assignedMembership?.id ?? "");
@@ -340,17 +342,45 @@ export default function CustomersCrmPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [createOpen, creating]);
 
+  async function persistTags(nextTags: string[], prevTags: string[]) {
+    if (!selectedId) return;
+    try {
+      const res = await fetch(`/api/customers/${selectedId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tags: nextTags.join(", ") }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setEditTagList(prevTags);
+        setFeedback({ type: "err", text: json.error ?? "Etiketler kaydedilemedi." });
+        return;
+      }
+      setFeedback({ type: "ok", text: "Etiketler kaydedildi." });
+      await loadCustomers();
+    } catch {
+      setEditTagList(prevTags);
+      setFeedback({ type: "err", text: "Bağlantı hatası: Etiketler kaydedilemedi." });
+    }
+  }
+
   function addTagChip() {
     const clean = newTagInput.trim();
     if (!clean) return;
-    if (!editTagList.some((t) => t.toLowerCase() === clean.toLowerCase())) {
-      setEditTagList((prev) => [...prev, clean]);
-    }
     setNewTagInput("");
+    if (!editTagList.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+      const prevTags = editTagList;
+      const nextTags = [...prevTags, clean];
+      setEditTagList(nextTags);
+      void persistTags(nextTags, prevTags);
+    }
   }
 
   function removeTagChip(tagToRemove: string) {
-    setEditTagList((prev) => prev.filter((t) => t !== tagToRemove));
+    const prevTags = editTagList;
+    const nextTags = prevTags.filter((t) => t !== tagToRemove);
+    setEditTagList(nextTags);
+    void persistTags(nextTags, prevTags);
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
@@ -364,6 +394,7 @@ export default function CustomersCrmPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: editName.trim(),
+          phoneE164: editPhone.trim(),
           notes: editNotes,
           tags: editTagList.join(", "),
           ...(userRole !== "STAFF" ? { assignedMembershipId: editMemberId || null } : {}),
@@ -1088,6 +1119,24 @@ export default function CustomersCrmPage() {
                           required
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="crm-edit-phone"
+                          className="block text-xs font-semibold text-slate-700 mb-1"
+                        >
+                          Telefon Numarası
+                        </label>
+                        <input
+                          id="crm-edit-phone"
+                          type="tel"
+                          required
+                          value={editPhone}
+                          onChange={(e) => setEditPhone(e.target.value)}
+                          placeholder="+90 5XX XXX XX XX"
                           className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
                         />
                       </div>
