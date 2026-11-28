@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+.firebase
+.vercel
+coverage
+prisma/*.db
+prisma/*.db-journal
+*.tsbuildinfo
+npm-debug.log*
+docs
