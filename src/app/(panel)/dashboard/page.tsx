@@ -19,9 +19,11 @@ import {
   TrendingUp,
   Megaphone,
   AlertCircle,
+  Wallet,
 } from "lucide-react";
 import { cn, formatDateTR, formatTimeTR } from "@/lib/utils";
 import { StatusBadge, ErrorState } from "@/components/ui";
+import { getClientLocale, type Locale } from "@/lib/i18n";
 
 interface DashboardData {
   role: string;
@@ -61,7 +63,9 @@ interface DashboardData {
 interface LauncherTile {
   href: string;
   label: string;
+  labelEn: string;
   subtitle: string;
+  subtitleEn: string;
   icon: React.ComponentType<{ className?: string }>;
   iconColor: string;
   roles: string[];
@@ -71,7 +75,9 @@ const LAUNCHER_TILES: LauncherTile[] = [
   {
     href: "/inbox",
     label: "WhatsApp Mesajları",
+    labelEn: "WhatsApp Inbox",
     subtitle: "Müşteri sohbetleri",
+    subtitleEn: "Customer chats",
     icon: MessageCircle,
     iconColor: "text-[#06B26B]",
     roles: ["OWNER", "ADMIN", "STAFF"],
@@ -79,7 +85,9 @@ const LAUNCHER_TILES: LauncherTile[] = [
   {
     href: "/calendar",
     label: "Takvim",
+    labelEn: "Calendar",
     subtitle: "Saat & randevu planı",
+    subtitleEn: "Slots & schedule",
     icon: CalendarClock,
     iconColor: "text-[#0F5143]",
     roles: ["OWNER", "ADMIN", "STAFF"],
@@ -87,7 +95,9 @@ const LAUNCHER_TILES: LauncherTile[] = [
   {
     href: "/appointments",
     label: "Randevular",
+    labelEn: "Appointments",
     subtitle: "Tüm randevu listesi",
+    subtitleEn: "All bookings",
     icon: CalendarCheck2,
     iconColor: "text-[#069C5E]",
     roles: ["OWNER", "ADMIN", "STAFF"],
@@ -95,7 +105,9 @@ const LAUNCHER_TILES: LauncherTile[] = [
   {
     href: "/customers",
     label: "Müşteriler (CRM)",
-    subtitle: "Kayıtlar & geçmiş",
+    labelEn: "Customers (CRM)",
+    subtitle: "Kayıtlar, KVKK & kampanya",
+    subtitleEn: "Profiles, GDPR & campaigns",
     icon: Users,
     iconColor: "text-[#0F5143]",
     roles: ["OWNER", "ADMIN", "STAFF"],
@@ -103,15 +115,29 @@ const LAUNCHER_TILES: LauncherTile[] = [
   {
     href: "/services",
     label: "Hizmetler",
-    subtitle: "Süre, fiyat & link",
+    labelEn: "Services & Link",
+    subtitle: "Süre, fiyat, kapora & link",
+    subtitleEn: "Duration, price & link",
     icon: Briefcase,
     iconColor: "text-[#0F5143]",
     roles: ["OWNER", "ADMIN"],
   },
   {
+    href: "/finance",
+    label: "Kasa, Prim & Paketler",
+    labelEn: "Finance & Packages",
+    subtitle: "Ciro, prim & seans takibi",
+    subtitleEn: "Revenue, payroll & sessions",
+    icon: Wallet,
+    iconColor: "text-[#06B26B]",
+    roles: ["OWNER", "ADMIN"],
+  },
+  {
     href: "/team",
     label: "Ekip & Çalışanlar",
-    subtitle: "Uzman & roller",
+    labelEn: "Team & Staff",
+    subtitle: "Uzman, roller & prim %",
+    subtitleEn: "Staff, roles & commission",
     icon: UserCheck,
     iconColor: "text-[#0F5143]",
     roles: ["OWNER", "ADMIN"],
@@ -119,7 +145,9 @@ const LAUNCHER_TILES: LauncherTile[] = [
   {
     href: "/automations",
     label: "Otomatik Mesajlar",
-    subtitle: "Hatırlatma kuralları",
+    labelEn: "Automations",
+    subtitle: "Hatırlatma & yorum kuralları",
+    subtitleEn: "Reminders & review rules",
     icon: MailCheck,
     iconColor: "text-[#06B26B]",
     roles: ["OWNER", "ADMIN"],
@@ -127,7 +155,9 @@ const LAUNCHER_TILES: LauncherTile[] = [
   {
     href: "/integrations",
     label: "Bağlantılar",
+    labelEn: "Integrations",
     subtitle: "WhatsApp & Google",
+    subtitleEn: "WhatsApp & Google",
     icon: Link2,
     iconColor: "text-[#0F5143]",
     roles: ["OWNER", "ADMIN", "STAFF"],
@@ -135,7 +165,9 @@ const LAUNCHER_TILES: LauncherTile[] = [
   {
     href: "/settings",
     label: "Ayarlar & KVKK",
-    subtitle: "İşletme & izinler",
+    labelEn: "Settings & GDPR",
+    subtitle: "Şube, saat dilimi & AI",
+    subtitleEn: "Branches, timezone & AI",
     icon: Settings,
     iconColor: "text-[#0F5143]",
     roles: ["OWNER", "ADMIN"],
@@ -143,7 +175,9 @@ const LAUNCHER_TILES: LauncherTile[] = [
   {
     href: "/billing",
     label: "Abonelik",
-    subtitle: "Plan & yenileme",
+    labelEn: "Billing & Plan",
+    subtitle: "Aylık/yıllık plan & yenileme",
+    subtitleEn: "Monthly/annual plans",
     icon: Gem,
     iconColor: "text-[#0F5143]",
     roles: ["OWNER", "ADMIN"],
@@ -158,9 +192,21 @@ function getInitials(name: string): string {
 }
 
 export default function DashboardPage() {
+  const [locale, setLocale] = useState<Locale>("tr");
+  const isEn = locale === "en";
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLocale(getClientLocale());
+    function onLocale(e: Event) {
+      const next = (e as CustomEvent<Locale>).detail;
+      if (next === "tr" || next === "en") setLocale(next);
+    }
+    window.addEventListener("takvimo-locale-change", onLocale);
+    return () => window.removeEventListener("takvimo-locale-change", onLocale);
+  }, []);
 
   function loadDashboard() {
     setLoading(true);
@@ -235,10 +281,10 @@ export default function DashboardPage() {
                 </div>
                 <div className="space-y-0.5">
                   <p className="text-[12px] sm:text-[13.5px] font-semibold text-slate-900 leading-tight">
-                    {tile.label}
+                    {isEn ? tile.labelEn : tile.label}
                   </p>
                   <p className="hidden md:block text-[11px] text-slate-500 leading-tight">
-                    {tile.subtitle}
+                    {isEn ? tile.subtitleEn : tile.subtitle}
                   </p>
                 </div>
               </Link>
