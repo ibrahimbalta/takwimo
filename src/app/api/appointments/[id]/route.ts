@@ -173,6 +173,26 @@ export async function PATCH(
     });
 
     let googleSync: { synced: boolean; mode: "DEMO" | "LIVE"; reason?: string } | null = null;
+    if (
+      updated.status === "COMPLETED" &&
+      existing.status !== "COMPLETED" &&
+      updated.customerPackageId
+    ) {
+      const pkg = await prisma.customerPackage.findUnique({
+        where: { id: updated.customerPackageId },
+      });
+      if (pkg && pkg.usedSessions < pkg.totalSessions) {
+        const nextUsed = pkg.usedSessions + 1;
+        await prisma.customerPackage.update({
+          where: { id: pkg.id },
+          data: {
+            usedSessions: nextUsed,
+            status: nextUsed >= pkg.totalSessions ? "COMPLETED" : "ACTIVE",
+          },
+        });
+      }
+    }
+
     if (updated.status === "CANCELLED") {
       googleSync = await syncAppointmentToGoogle(updated.id, "CANCEL");
       await scheduleAppointmentAutomations(session.tenantId, updated.id, "ON_CANCEL");
@@ -191,8 +211,8 @@ export async function PATCH(
         orderBy: { createdAt: "asc" },
       });
       if (waiting) {
-        const appUrl =
-          (await getPlatformConfig("NEXT_PUBLIC_APP_URL")) ?? "https://takwimo.vercel.app";
+      const appUrl =
+        (await getPlatformConfig("NEXT_PUBLIC_APP_URL")) ?? "https://takwimo.com";
         const bookUrl = `${appUrl.replace(/\/$/, "")}/r/${waiting.tenant.slug}`;
         const sent = await sendWhatsappMessage({
           tenantId: session.tenantId,

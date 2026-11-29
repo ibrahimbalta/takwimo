@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://takwimo.vercel.app").replace(/\/$/, "");
+const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://takwimo.com").replace(/\/$/, "");
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),

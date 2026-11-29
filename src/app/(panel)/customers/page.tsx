@@ -30,6 +30,7 @@ import {
 import { formatDateTR, formatPhoneDisplay, formatTimeTR } from "@/lib/utils";
 import { CustomScroll } from "@/components/CustomScroll";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { CampaignModal } from "@/components/CampaignModal";
 
 interface MemberOption {
   id: string;
@@ -186,6 +187,7 @@ export default function CustomersCrmPage() {
   const [archiving, setArchiving] = useState(false);
 
   // Create Customer Modal
+  const [campaignOpen, setCampaignOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createName, setCreateName] = useState("");
   const [createPhone, setCreatePhone] = useState("+905");
@@ -606,6 +608,17 @@ export default function CustomersCrmPage() {
               aria-label="CSV müşteri dosyası yükle"
             />
           </label>
+
+          {userRole !== "STAFF" && (
+            <button
+              type="button"
+              onClick={() => setCampaignOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-colors"
+            >
+              <MessageSquare className="w-4 h-4" />
+              <span className="hidden sm:inline">Kampanya Gönder</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1379,6 +1392,12 @@ export default function CustomersCrmPage() {
           )}
         </div>
       )}
+
+      <CampaignModal
+        open={campaignOpen}
+        onClose={() => setCampaignOpen(false)}
+        onSuccess={(msg) => setFeedback({ type: "ok", text: msg })}
+      />
 
       {/* Create Customer Modal */}
       {createOpen && (

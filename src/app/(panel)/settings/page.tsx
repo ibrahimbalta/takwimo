@@ -6,6 +6,7 @@ import { formatDateTR, formatTimeTR } from "@/lib/utils";
 import { HelpBubble } from "@/components/HelpBubble";
 import { CustomScroll } from "@/components/CustomScroll";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { BranchManager } from "@/components/BranchManager";
 import { COMMON_TIMEZONES } from "@/lib/timezone";
 
 interface SettingsData {
@@ -388,6 +389,8 @@ export default function SettingsPage() {
           ))}
         </div>
       </div>
+
+      <BranchManager />
 
       <ConfirmDialog
         open={Boolean(pendingAnonymize)}

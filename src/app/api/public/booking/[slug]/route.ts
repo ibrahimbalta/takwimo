@@ -321,9 +321,50 @@ export async function POST(
   await syncAppointmentToGoogle(appointment.id, "CREATE");
   await scheduleAppointmentAutomations(tenant.id, appointment.id, "ON_CREATE");
 
+  let depositCheckoutUrl: string | null = null;
+  if (service && service.depositTry > 0) {
+    const { getPlatformConfigMap } = await import("@/lib/platform-config");
+    const cfg = await getPlatformConfigMap(["STRIPE_SECRET_KEY", "NEXT_PUBLIC_APP_URL"]);
+    if (cfg.STRIPE_SECRET_KEY) {
+      const baseUrl = (cfg.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/$/, "");
+      const body = new URLSearchParams({
+        mode: "payment",
+        success_url: `${baseUrl}/r/${tenant.slug}?deposit=paid`,
+        cancel_url: `${baseUrl}/r/${tenant.slug}?deposit=cancelled`,
+        "line_items[0][price_data][currency]": "try",
+        "line_items[0][price_data][unit_amount]": String(service.depositTry * 100),
+        "line_items[0][price_data][product_data][name]": `${tenant.name} — ${title} (Kapora)`,
+        "line_items[0][quantity]": "1",
+        "metadata[type]": "appointment_deposit",
+        "metadata[appointmentId]": appointment.id,
+        "metadata[tenantId]": tenant.id,
+        "metadata[depositTry]": String(service.depositTry),
+      });
+      const stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${cfg.STRIPE_SECRET_KEY}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: body.toString(),
+      }).catch(() => null);
+      if (stripeRes?.ok) {
+        const sJson = (await stripeRes.json()) as { id?: string; url?: string };
+        if (sJson.url) {
+          depositCheckoutUrl = sJson.url;
+          await prisma.appointment.update({
+            where: { id: appointment.id },
+            data: { depositStatus: "PENDING", stripeSessionId: sJson.id ?? null },
+          });
+        }
+      }
+    }
+  }
+
   return NextResponse.json(
     {
       ok: true,
+      depositCheckoutUrl,
       appointment: {
         id: appointment.id,
         title: appointment.title,
@@ -331,6 +372,7 @@ export async function POST(
         endAt: appointment.endAt,
         specialistName: member.user.name,
         priceTry: appointment.priceTry,
+        depositTry: service?.depositTry ?? 0,
       },
     },
     { status: 201 }

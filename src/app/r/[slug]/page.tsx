@@ -160,6 +160,10 @@ export default function PublicOnlineBookingPage() {
         setError(json.error ?? "Randevu oluşturulamadı.");
         return;
       }
+      if (json.depositCheckoutUrl) {
+        window.location.href = json.depositCheckoutUrl;
+        return;
+      }
       setConfirmed(json.appointment);
     } catch {
       setError("Sunucuya bağlanılamadı.");

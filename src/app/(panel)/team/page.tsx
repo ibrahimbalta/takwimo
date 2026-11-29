@@ -74,6 +74,19 @@ export default function TeamPage() {
     }
   }
 
+  async function handleCommissionChange(id: string, commissionPct: number) {
+    setFeedback(null);
+    const res = await fetch(`/api/team/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ commissionPct }),
+    });
+    if (res.ok) {
+      setFeedback({ type: "ok", text: "Personel prim oranı güncellendi." });
+      await load();
+    }
+  }
+
   async function handleRoleChange(id: string, role: string) {
     setFeedback(null);
     try {
@@ -195,6 +208,18 @@ export default function TeamPage() {
                     ? `Google (${m.googleCalendar.mode})`
                     : "Takvim Bağlı Değil"}
                 </span>
+
+                <div className="flex items-center gap-1.5">
+                  <label className="text-[11px] font-semibold text-slate-500">Prim %</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    defaultValue={(m as { commissionPct?: number }).commissionPct ?? 0}
+                    onBlur={(e) => handleCommissionChange(m.id, Number(e.target.value) || 0)}
+                    className="w-16 px-2 py-1 rounded-lg border border-slate-200 text-xs text-center"
+                  />
+                </div>
 
                 <div className="flex items-center gap-1.5">
                   <Shield className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />

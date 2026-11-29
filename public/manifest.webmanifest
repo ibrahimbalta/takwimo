@@ -1,0 +1,16 @@
+{
+  "name": "TAKWİMO",
+  "short_name": "TAKWİMO",
+  "description": "WhatsApp Business & Google Calendar Appointment Platform",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#0B2E26",
+  "theme_color": "#047857",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "48x48",
+      "type": "image/x-icon"
+    }
+  ]
+}

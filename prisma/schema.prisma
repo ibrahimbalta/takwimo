@@ -57,6 +57,8 @@ model Tenant {
   services                  Service[]
   waitlistEntries           WaitlistEntry[]
   consentForms              ConsentForm[]
+  branches                  Branch[]
+  customerPackages          CustomerPackage[]
 }
 
 model User {
@@ -105,16 +107,19 @@ model PaymentTransaction {
 }
 
 model Membership {
-  id        String   @id @default(cuid())
-  tenantId  String
-  userId    String
-  role      String   @default("STAFF") // OWNER | ADMIN | STAFF
-  isActive  Boolean  @default(true)
-  colorHex  String   @default("#7C3AED")
-  createdAt DateTime @default(now())
+  id            String   @id @default(cuid())
+  tenantId      String
+  userId        String
+  branchId      String?
+  role          String   @default("STAFF") // OWNER | ADMIN | STAFF
+  isActive      Boolean  @default(true)
+  colorHex      String   @default("#7C3AED")
+  commissionPct Int      @default(0) // 0-100% staff commission rate
+  createdAt     DateTime @default(now())
 
   tenant                 Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user                   User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch                 Branch?                   @relation(fields: [branchId], references: [id], onDelete: SetNull)
   googleCalendar         GoogleCalendarConnection?
   assignedConversations  Conversation[]
   assignedAppointments   Appointment[]
@@ -197,9 +202,10 @@ model Contact {
 
   tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   conversations   Conversation[]
-  appointments    Appointment[]
-  waitlistEntries WaitlistEntry[]
-  consentForms    ConsentForm[]
+  appointments     Appointment[]
+  waitlistEntries  WaitlistEntry[]
+  consentForms     ConsentForm[]
+  customerPackages CustomerPackage[]
 
   @@unique([tenantId, phoneE164])
   @@index([tenantId])
@@ -262,6 +268,10 @@ model Appointment {
   status                String    @default("CONFIRMED") // PENDING | CONFIRMED | CANCELLED | RESCHEDULED | COMPLETED
   priceTry              Int       @default(0)
   depositPaidTry        Int       @default(0)
+  depositStatus         String    @default("NONE") // NONE | PENDING | PAID
+  stripeSessionId       String?
+  branchId              String?
+  customerPackageId     String?
   confirmedByCustomerAt DateTime?
   reviewRequestedAt     DateTime?
   googleEventId         String?
@@ -276,6 +286,8 @@ model Appointment {
   assignedMembership Membership        @relation(fields: [assignedMembershipId], references: [id], onDelete: Restrict)
   conversation       Conversation?     @relation(fields: [conversationId], references: [id], onDelete: SetNull)
   service            Service?          @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  branch             Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  customerPackage    CustomerPackage?  @relation(fields: [customerPackageId], references: [id], onDelete: SetNull)
   notificationJobs   NotificationJob[]
 
   @@index([tenantId, startAt])
@@ -377,9 +389,10 @@ model Service {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  appointments    Appointment[]
-  waitlistEntries WaitlistEntry[]
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appointments     Appointment[]
+  waitlistEntries  WaitlistEntry[]
+  customerPackages CustomerPackage[]
 
   @@index([tenantId, isActive])
 }
@@ -437,4 +450,46 @@ model ContactInquiry {
   updatedAt    DateTime @updatedAt
 
   @@index([status, createdAt])
+}
+
+model Branch {
+  id            String   @id @default(cuid())
+  tenantId      String
+  name          String
+  address       String?
+  phone         String?
+  timezone      String   @default("Europe/Istanbul")
+  workStartHour String   @default("09:00")
+  workEndHour   String   @default("18:00")
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  memberships  Membership[]
+  appointments Appointment[]
+
+  @@index([tenantId, isActive])
+}
+
+model CustomerPackage {
+  id            String    @id @default(cuid())
+  tenantId      String
+  contactId     String
+  serviceId     String?
+  name          String
+  totalSessions Int
+  usedSessions  Int       @default(0)
+  priceTry      Int       @default(0)
+  status        String    @default("ACTIVE") // ACTIVE | COMPLETED | EXPIRED
+  expiresAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact      Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  service      Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  appointments Appointment[]
+
+  @@index([tenantId, contactId, status])
 }

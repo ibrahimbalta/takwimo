@@ -23,6 +23,7 @@ import {
   Bell,
   PanelLeftClose,
   PanelLeftOpen,
+  Wallet,
 } from "lucide-react";
 import { cn, formatDateTR, getSubscriptionAlert } from "@/lib/utils";
 import { TakvimoLogo } from "@/components/TakvimoLogo";
@@ -73,6 +74,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/appointments", label: "Randevular", labelEn: "Appointments", icon: CalendarCheck2, glow: "from-sky-400 to-blue-500", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
   { href: "/customers", label: "Müşteriler (CRM)", labelEn: "Customers (CRM)", icon: Contact, glow: "from-teal-400 to-emerald-500", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
   { href: "/services", label: "Hizmetler & Link", labelEn: "Services & Link", icon: Briefcase, glow: "from-teal-400 to-emerald-500", roles: ["OWNER", "ADMIN"], group: "ISLETME" },
+  { href: "/finance", label: "Kasa, Prim & Paketler", labelEn: "Finance & Packages", icon: Wallet, glow: "from-emerald-400 to-teal-500", roles: ["OWNER", "ADMIN"], group: "ISLETME" },
   { href: "/team", label: "Ekip & Çalışanlar", labelEn: "Team & Staff", icon: Users, glow: "from-emerald-400 to-teal-500", roles: ["OWNER", "ADMIN"], group: "ISLETME" },
   { href: "/automations", label: "Otomatik Mesajlar", labelEn: "Automations", icon: Zap, glow: "from-amber-400 to-orange-400", roles: ["OWNER", "ADMIN"], group: "ISLETME" },
   { href: "/integrations", label: "Bağlantılar", labelEn: "Integrations", icon: Plug, glow: "from-teal-400 to-cyan-400", roles: ["OWNER", "ADMIN", "STAFF"], group: "SISTEM" },

@@ -7,6 +7,8 @@ import { recordAuditLog } from "@/lib/audit";
 const patchMemberSchema = z.object({
   role: z.enum(["OWNER", "ADMIN", "STAFF"]).optional(),
   isActive: z.boolean().optional(),
+  commissionPct: z.number().int().min(0).max(100).optional(),
+  branchId: z.string().nullable().optional(),
 });
 
 export async function PATCH(
@@ -38,6 +40,10 @@ export async function PATCH(
       data: {
         ...(parsed.data.role ? { role: parsed.data.role } : {}),
         ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+        ...(parsed.data.commissionPct !== undefined
+          ? { commissionPct: parsed.data.commissionPct }
+          : {}),
+        ...(parsed.data.branchId !== undefined ? { branchId: parsed.data.branchId } : {}),
       },
     });
 

@@ -93,6 +93,7 @@ function UsageBar({
 
 export default function BillingPage() {
   const [locale, setLocale] = useState<Locale>("tr");
+  const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
   const [data, setData] = useState<BillingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [upgradingPlan, setUpgradingPlan] = useState<PlanTierId | null>(null);
@@ -142,7 +143,7 @@ export default function BillingPage() {
         const sRes = await fetch("/api/billing/stripe-checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ planTier }),
+          body: JSON.stringify({ planTier, interval }),
         });
         const sJson = await sRes.json();
         if (!sRes.ok || !sJson.url) {
@@ -290,6 +291,32 @@ export default function BillingPage() {
       </div>
 
       {/* 4-Tier Zellbox-Modeled Plans */}
+      <div className="flex items-center justify-center">
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200">
+          <button
+            type="button"
+            onClick={() => setInterval("monthly")}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+              interval === "monthly" ? "bg-slate-900 text-white" : "text-slate-600"
+            }`}
+          >
+            {locale === "en" ? "Monthly" : "Aylık"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setInterval("yearly")}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 ${
+              interval === "yearly" ? "bg-emerald-700 text-white" : "text-slate-600"
+            }`}
+          >
+            <span>{locale === "en" ? "Yearly" : "Yıllık"}</span>
+            <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px]">
+              -25%
+            </span>
+          </button>
+        </div>
+      </div>
+
       {loading ? (
         <div className="text-sm text-slate-500">Paketler yükleniyor...</div>
       ) : (
@@ -329,7 +356,13 @@ export default function BillingPage() {
 
                   <div className="mt-4 flex items-baseline gap-1.5">
                     <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
-                      {locale === "en" ? plan.priceUsdLabel : plan.priceLabel}
+                      {locale === "en"
+                        ? interval === "yearly" && plan.priceUsd > 0
+                          ? `$${Math.round(plan.priceUsd * 0.75)}`
+                          : plan.priceUsdLabel
+                        : interval === "yearly" && plan.priceTry > 0
+                        ? `₺${Math.round(plan.priceTry * 0.75).toLocaleString("tr-TR")}`
+                        : plan.priceLabel}
                     </span>
                     <span className="text-xs text-slate-500">
                       {locale === "en" ? plan.periodLabelEn : plan.periodLabel}

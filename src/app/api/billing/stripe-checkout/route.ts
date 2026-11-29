@@ -6,6 +6,7 @@ import { getPlatformConfigMap } from "@/lib/platform-config";
 
 const stripeCheckoutSchema = z.object({
   planTier: z.enum(["PRO", "BUSINESS", "ENTERPRISE"]),
+  interval: z.enum(["monthly", "yearly"]).default("monthly"),
 });
 
 /**
@@ -31,6 +32,9 @@ export async function POST(req: NextRequest) {
     }
 
     const plan = getPlanById(parsed.data.planTier);
+    const isYearly = parsed.data.interval === "yearly";
+    // 25% discount on annual billing
+    const totalUsd = isYearly ? Math.round(plan.priceUsd * 12 * 0.75) : plan.priceUsd;
     const baseUrl = (cfg.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/$/, "");
 
     const body = new URLSearchParams({
@@ -39,11 +43,13 @@ export async function POST(req: NextRequest) {
       cancel_url: `${baseUrl}/billing?stripe=cancelled`,
       customer_email: session.email,
       "line_items[0][price_data][currency]": "usd",
-      "line_items[0][price_data][unit_amount]": String(plan.priceUsd * 100),
-      "line_items[0][price_data][product_data][name]": `TAKWIMO ${plan.nameEn} Plan (30 Days)`,
+      "line_items[0][price_data][unit_amount]": String(totalUsd * 100),
+      "line_items[0][price_data][product_data][name]": `TAKWIMO ${plan.nameEn} Plan (${isYearly ? "1 Year · 25% Off" : "30 Days"})`,
       "line_items[0][quantity]": "1",
+      "metadata[type]": "subscription",
       "metadata[tenantId]": session.tenantId,
       "metadata[planTier]": plan.id,
+      "metadata[interval]": parsed.data.interval,
       "metadata[userId]": session.userId,
     });
 
