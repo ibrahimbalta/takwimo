@@ -7,6 +7,8 @@ import {
 } from "@/components/LandingInteractive";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 import { LandingContactForm } from "@/components/LandingContactForm";
+import { getServerLocale } from "@/lib/i18n-server";
+import { DICT } from "@/lib/i18n";
 import {
   ArrowRight,
   Check,
@@ -21,7 +23,9 @@ import {
 } from "lucide-react";
 
 export default async function HomePage() {
-  const session = await getSession();
+  const [session, locale] = await Promise.all([getSession(), getServerLocale()]);
+  const isEn = locale === "en";
+  const th = DICT[locale].home;
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col overflow-x-hidden">
@@ -34,24 +38,53 @@ export default async function HomePage() {
           <div className="lg:col-span-6 space-y-5 sm:space-y-6">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-emerald-200/90 shadow-2xs text-emerald-800 text-[11px] sm:text-xs font-semibold">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span>Resmî Meta WhatsApp Cloud API · İki Yönlü Google Calendar</span>
+              <span>
+                {isEn
+                  ? "Official Meta WhatsApp Cloud API · Two-Way Google Calendar"
+                  : "Resmî Meta WhatsApp Cloud API · İki Yönlü Google Calendar"}
+              </span>
             </div>
 
             <h1 className="text-[30px] sm:text-[46px] xl:text-[52px] font-extrabold text-slate-950 tracking-[-0.035em] leading-[1.09]">
-              WhatsApp sohbetlerini{" "}
-              <span className="bg-gradient-to-r from-emerald-700 to-teal-600 bg-clip-text text-transparent">
-                çakışmasız randevulara
-              </span>{" "}
-              dönüştürün.
+              {isEn ? (
+                <>
+                  Turn WhatsApp chats into{" "}
+                  <span className="bg-gradient-to-r from-emerald-700 to-teal-600 bg-clip-text text-transparent">
+                    conflict-free appointments
+                  </span>
+                  .
+                </>
+              ) : (
+                <>
+                  WhatsApp sohbetlerini{" "}
+                  <span className="bg-gradient-to-r from-emerald-700 to-teal-600 bg-clip-text text-transparent">
+                    çakışmasız randevulara
+                  </span>{" "}
+                  dönüştürün.
+                </>
+              )}
             </h1>
 
             <p className="text-sm sm:text-[17px] text-slate-600 leading-relaxed max-w-xl">
-              Ekibiniz tek ortak WhatsApp gelen kutusundan yanıt verirken randevular Google
-              Takvime anında işlensin.{" "}
-              <strong className="font-semibold text-slate-900">
-                7/24 AI resepsiyonist ve otomatik hatırlatmalarla
-              </strong>{" "}
-              randevu kayıplarını ve manuel takibi ortadan kaldırın.
+              {isEn ? (
+                <>
+                  Let your team reply from one shared WhatsApp inbox while appointments sync
+                  instantly to Google Calendar.{" "}
+                  <strong className="font-semibold text-slate-900">
+                    Eliminate no-shows and manual follow-ups
+                  </strong>{" "}
+                  with 24/7 AI receptionist &amp; automated reminders.
+                </>
+              ) : (
+                <>
+                  Ekibiniz tek ortak WhatsApp gelen kutusundan yanıt verirken randevular Google
+                  Takvime anında işlensin.{" "}
+                  <strong className="font-semibold text-slate-900">
+                    7/24 AI resepsiyonist ve otomatik hatırlatmalarla
+                  </strong>{" "}
+                  randevu kayıplarını ve manuel takibi ortadan kaldırın.
+                </>
+              )}
             </p>
 
             <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 pt-1">
@@ -59,7 +92,15 @@ export default async function HomePage() {
                 href={session ? "/dashboard" : "/login"}
                 className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold shadow-lg shadow-emerald-900/15 transition-all"
               >
-                <span>{session ? "Panele Devam Et" : "Ücretsiz Hesap Oluştur"}</span>
+                <span>
+                  {session
+                    ? isEn
+                      ? "Go to Dashboard"
+                      : "Panele Devam Et"
+                    : isEn
+                    ? "Create Free Account"
+                    : "Ücretsiz Hesap Oluştur"}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <a
@@ -67,22 +108,22 @@ export default async function HomePage() {
                 className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 text-slate-800 text-sm font-semibold transition-colors"
               >
                 <Sparkles className="w-4 h-4 text-emerald-600" />
-                <span>Canlı Demoyu İncele</span>
+                <span>{isEn ? "Explore Live Demo" : "Canlı Demoyu İncele"}</span>
               </a>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-200/70 text-xs text-slate-600 font-medium">
               <span className="inline-flex items-center gap-1.5">
                 <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                ₺0 başlangıç · Kart gerekmez
+                {isEn ? "$0 to start · No card required" : "₺0 başlangıç · Kart gerekmez"}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="w-4 h-4 text-emerald-600 shrink-0" />
-                5 dakikada canlı kurulum
+                {isEn ? "5-minute live setup" : "5 dakikada canlı kurulum"}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                KVKK &amp; AES-256 güvenli
+                {isEn ? "GDPR & AES-256 secured" : "KVKK & AES-256 güvenli"}
               </span>
             </div>
           </div>
@@ -340,20 +381,23 @@ export default async function HomePage() {
       >
         <div className="text-center max-w-2xl mx-auto space-y-3">
           <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-            Basit, Şeffaf Fiyatlandırma
+            {th.pricingTitle}
           </p>
           <h2 className="text-2xl sm:text-4xl font-bold text-slate-950 tracking-tight">
-            Geniş kotalar, net sınırlar ve sürpriz fatura yok.
+            {isEn
+              ? "Clear limits, transparent pricing, zero surprises."
+              : "Geniş kotalar, net sınırlar ve sürpriz fatura yok."}
           </h2>
           <p className="text-sm sm:text-base text-slate-600">
-            Sonsuza dek ücretsiz Başlangıç paketiyle hemen deneyin, ekibiniz büyüdükçe tek tıkla
-            yükseltin.
+            {th.pricingSubtitle}
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
           {PLANS.map((plan) => {
             const isPopular = plan.id === "PRO";
+            const badge = isEn ? plan.badgeEn : plan.badge;
+            const features = isEn ? plan.featuresEn : plan.features;
             return (
               <div
                 key={plan.id}
@@ -365,24 +409,28 @@ export default async function HomePage() {
               >
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-lg font-bold text-slate-950">{plan.name}</h3>
-                    {plan.badge && (
+                    <h3 className="text-lg font-bold text-slate-950">
+                      {isEn ? plan.nameEn : plan.name}
+                    </h3>
+                    {badge && (
                       <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
-                        {plan.badge}
+                        {badge}
                       </span>
                     )}
                   </div>
                   <div className="flex items-baseline gap-1.5">
                     <span className="text-4xl font-extrabold text-slate-950 tracking-tight">
-                      {plan.priceLabel}
+                      {isEn ? plan.priceUsdLabel : plan.priceLabel}
                     </span>
-                    <span className="text-xs text-slate-500">{plan.periodLabel}</span>
+                    <span className="text-xs text-slate-500">
+                      {isEn ? plan.periodLabelEn : plan.periodLabel}
+                    </span>
                   </div>
                   <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    {plan.description}
+                    {isEn ? plan.descriptionEn : plan.description}
                   </p>
                   <ul className="space-y-2.5 pt-2 text-xs sm:text-sm text-slate-700">
-                    {plan.features.map((feat) => (
+                    {features.map((feat) => (
                       <li key={feat} className="flex items-start gap-2">
                         <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                         <span>{feat}</span>
@@ -399,7 +447,7 @@ export default async function HomePage() {
                       : "border border-slate-300 hover:border-emerald-600 text-slate-900"
                   }`}
                 >
-                  {plan.ctaLabel}
+                  {isEn ? plan.ctaLabelEn : plan.ctaLabel}
                 </Link>
               </div>
             );
@@ -428,27 +476,26 @@ export default async function HomePage() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-5 space-y-3">
             <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-              İletişim Kutusu
+              {th.contactEyebrow}
             </p>
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-950 tracking-tight">
-              Sorularınız mı var? Bize yazın
+              {th.contactTitle}
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Demo talebi, paket seçimi veya WhatsApp Business kurulumu hakkında merak
-              ettiklerinizi gönderin; mesajınız doğrudan yönetim ekibimize ulaşsın.
+              {th.contactSubtitle}
             </p>
             <div className="pt-2">
               <Link
                 href="/iletisim"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800"
               >
-                <span>Detaylı İletişim Sayfasını Aç</span>
+                <span>{th.contactLink}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           </div>
           <div className="lg:col-span-7">
-            <LandingContactForm />
+            <LandingContactForm initialLocale={locale} />
           </div>
         </div>
       </section>
@@ -457,18 +504,17 @@ export default async function HomePage() {
       <section className="py-16 sm:py-20 bg-emerald-950 text-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-6">
           <h2 className="text-2xl sm:text-4xl font-bold tracking-tight">
-            Tek gelen kutusu. Tek takvim. Tek ekip.
+            {th.ctaTitle}
           </h2>
           <p className="text-sm sm:text-base text-emerald-100/90 max-w-xl mx-auto">
-            Ücretsiz hesabınızı şimdi açın; WhatsApp Gelen Kutusu, Google Calendar ve 7/24 online
-            randevu sayfanızı dakikalar içinde canlıya alın.
+            {th.ctaSubtitle}
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link
               href={session ? "/dashboard" : "/login"}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-white text-emerald-950 hover:bg-emerald-50 text-sm font-bold transition-colors"
             >
-              <span>{session ? "Panele Git" : "Hemen Ücretsiz Başla"}</span>
+              <span>{session ? th.ctaPanelButton : th.ctaButton}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>

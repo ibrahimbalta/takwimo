@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -15,9 +15,23 @@ import {
   Check,
 } from "lucide-react";
 import { TakvimoLogo } from "@/components/TakvimoLogo";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { DICT, getClientLocale, type Locale } from "@/lib/i18n";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [locale, setLocale] = useState<Locale>("tr");
+  const tl = DICT[locale].login;
+
+  useEffect(() => {
+    setLocale(getClientLocale());
+    function onLocale(e: Event) {
+      const next = (e as CustomEvent<Locale>).detail;
+      if (next === "tr" || next === "en") setLocale(next);
+    }
+    window.addEventListener("takvimo-locale-change", onLocale);
+    return () => window.removeEventListener("takvimo-locale-change", onLocale);
+  }, []);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [businessName, setBusinessName] = useState("");
   const [name, setName] = useState("");
@@ -161,7 +175,7 @@ export default function LoginPage() {
                   mode === "login" ? "bg-white text-slate-950 shadow-2xs" : "text-slate-600"
                 }`}
               >
-                Giriş Yap
+                {tl.tabLogin}
               </button>
               <button
                 type="button"
@@ -173,8 +187,11 @@ export default function LoginPage() {
                   mode === "register" ? "bg-white text-slate-950 shadow-2xs" : "text-slate-600"
                 }`}
               >
-                Yeni İşletme Aç
+                {tl.tabRegister}
               </button>
+            </div>
+            <div className="flex justify-end -mt-2">
+              <LanguageSwitcher initialLocale={locale} />
             </div>
 
             {error && (
@@ -269,10 +286,10 @@ export default function LoginPage() {
                 className="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold shadow-xs transition-colors disabled:opacity-60"
               >
                 {loading
-                  ? "Lütfen bekleyin..."
+                  ? tl.loading
                   : mode === "login"
-                  ? "Giriş Yap"
-                  : "Hesabımı Oluştur & Başla"}
+                  ? tl.submitLogin
+                  : tl.submitRegister}
               </button>
             </form>
 
@@ -283,7 +300,7 @@ export default function LoginPage() {
                 className="w-full py-2.5 px-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition-colors flex items-center justify-center gap-2"
               >
                 <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Demo İşletme Bilgilerini Otomatik Doldur</span>
+                <span>{tl.demoBtn}</span>
               </button>
               <p className="text-[11px] text-center text-slate-400">
                 Sistemi hemen denemek için yukarıdaki butona basıp Giriş Yap&apos;a tıklayın.

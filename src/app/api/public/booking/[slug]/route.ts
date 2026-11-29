@@ -43,6 +43,7 @@ export async function GET(
       id: true,
       name: true,
       slug: true,
+      timezone: true,
       workStartHour: true,
       workEndHour: true,
       isSuspended: true,
@@ -112,6 +113,7 @@ export async function GET(
     business: {
       name: tenant.name,
       slug: tenant.slug,
+      timezone: tenant.timezone,
       workStartHour: tenant.workStartHour,
       workEndHour: tenant.workEndHour,
     },

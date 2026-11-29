@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import { Mail, MessageSquare, ShieldCheck, Clock } from "lucide-react";
 import { getSession } from "@/lib/session";
+import { getServerLocale } from "@/lib/i18n-server";
+import { DICT } from "@/lib/i18n";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 import { LandingContactForm } from "@/components/LandingContactForm";
 
 export const metadata: Metadata = {
-  title: "İletişim | TAKWİMO",
+  title: "İletişim / Contact | TAKWİMO",
   description:
-    "TAKWİMO WhatsApp Business ve Google Calendar randevu platformu hakkında sorularınız için bizimle iletişime geçin.",
+    "TAKWİMO WhatsApp Business & Google Calendar scheduling platform — get in touch with our team.",
 };
 
 export default async function IletisimPage() {
-  const session = await getSession();
+  const [session, locale] = await Promise.all([getSession(), getServerLocale()]);
+  const tc = DICT[locale].contact;
 
   return (
     <div className="min-h-screen bg-[#FAFAF9] text-slate-900 flex flex-col">
@@ -22,14 +25,13 @@ export default async function IletisimPage() {
           <div className="lg:col-span-5 space-y-6">
             <div className="space-y-3">
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-                İletişim
+                {tc.eyebrow}
               </p>
               <h1 className="text-3xl sm:text-4xl font-bold text-slate-950 tracking-tight">
-                Ekibimizle doğrudan iletişime geçin
+                {tc.pageTitle}
               </h1>
               <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                Paket seçimi, WhatsApp Business API bağlantısı veya işletmenize özel kurulum
-                süreçleri hakkında bize yazın; mesajınız doğrudan yönetim ekibimize ulaşsın.
+                {tc.pageSubtitle}
               </p>
             </div>
 
@@ -37,34 +39,28 @@ export default async function IletisimPage() {
               <div className="p-4 rounded-2xl bg-white border border-slate-200 flex items-start gap-3">
                 <Clock className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-sm font-bold text-slate-900">Hızlı Geri Dönüş</p>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    İş günlerinde tüm taleplere aynı gün içinde dönüş sağlanır.
-                  </p>
+                  <p className="text-sm font-bold text-slate-900">{tc.fastReplyTitle}</p>
+                  <p className="text-xs text-slate-600 mt-0.5">{tc.fastReplyDesc}</p>
                 </div>
               </div>
               <div className="p-4 rounded-2xl bg-white border border-slate-200 flex items-start gap-3">
                 <MessageSquare className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-sm font-bold text-slate-900">WhatsApp & Kurulum Desteği</p>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    Meta Embedded Signup ve numara taşıma sürecinde adım adım destek.
-                  </p>
+                  <p className="text-sm font-bold text-slate-900">{tc.waSupportTitle}</p>
+                  <p className="text-xs text-slate-600 mt-0.5">{tc.waSupportDesc}</p>
                 </div>
               </div>
               <div className="p-4 rounded-2xl bg-white border border-slate-200 flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-sm font-bold text-slate-900">KVKK Güvencesi</p>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    İletişim bilgileriniz yalnızca talebinize yanıt vermek amacıyla kullanılır.
-                  </p>
+                  <p className="text-sm font-bold text-slate-900">{tc.kvkkTitle}</p>
+                  <p className="text-xs text-slate-600 mt-0.5">{tc.kvkkDesc}</p>
                 </div>
               </div>
               <div className="p-4 rounded-2xl bg-white border border-slate-200 flex items-start gap-3">
                 <Mail className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-sm font-bold text-slate-900">Doğrudan E-posta</p>
+                  <p className="text-sm font-bold text-slate-900">{tc.directMailTitle}</p>
                   <p className="text-xs text-slate-600 mt-0.5">bildirim@takwimo.com</p>
                 </div>
               </div>
@@ -72,7 +68,7 @@ export default async function IletisimPage() {
           </div>
 
           <div className="lg:col-span-7">
-            <LandingContactForm />
+            <LandingContactForm initialLocale={locale} />
           </div>
         </div>
       </main>

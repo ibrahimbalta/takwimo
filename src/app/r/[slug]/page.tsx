@@ -13,6 +13,8 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { TakvimoLogo } from "@/components/TakvimoLogo";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { DICT, getClientLocale, type Locale } from "@/lib/i18n";
 
 interface PublicService {
   id: string;
@@ -35,6 +37,7 @@ interface BookingPageData {
   business: {
     name: string;
     slug: string;
+    timezone?: string;
     workStartHour: string;
     workEndHour: string;
   };
@@ -45,6 +48,18 @@ interface BookingPageData {
 export default function PublicOnlineBookingPage() {
   const params = useParams<{ slug: string }>();
   const slug = params?.slug ?? "";
+  const [locale, setLocale] = useState<Locale>("tr");
+  const tb = DICT[locale].booking;
+
+  useEffect(() => {
+    setLocale(getClientLocale());
+    function onLocale(e: Event) {
+      const next = (e as CustomEvent<Locale>).detail;
+      if (next === "tr" || next === "en") setLocale(next);
+    }
+    window.addEventListener("takvimo-locale-change", onLocale);
+    return () => window.removeEventListener("takvimo-locale-change", onLocale);
+  }, []);
 
   const [data, setData] = useState<BookingPageData | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -238,16 +253,23 @@ export default function PublicOnlineBookingPage() {
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">
               <Sparkles className="w-3 h-3" />
-              7/24 Online Randevu · Anında WhatsApp Onayı
+              {locale === "en"
+                ? "24/7 Online Booking · Instant WhatsApp Confirmation"
+                : "7/24 Online Randevu · Anında WhatsApp Onayı"}
             </span>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               {data.business.name}
             </h1>
             <p className="text-xs text-slate-300">
-              Çalışma Saatleri: {data.business.workStartHour} – {data.business.workEndHour}
+              {locale === "en" ? "Working Hours" : "Çalışma Saatleri"}: {data.business.workStartHour} –{" "}
+              {data.business.workEndHour}
+              {data.business.timezone ? ` (${data.business.timezone})` : ""}
             </p>
           </div>
-          <TakvimoLogo variant="dark" size="sm" />
+          <div className="flex items-center gap-3 self-start sm:self-center">
+            <LanguageSwitcher initialLocale={locale} />
+            <TakvimoLogo variant="dark" size="sm" />
+          </div>
         </div>
 
         <form onSubmit={handleBook} className="space-y-5">
@@ -369,7 +391,9 @@ export default function PublicOnlineBookingPage() {
             <h2 className="text-sm font-bold text-slate-900">3. İletişim Bilgileriniz</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Ad Soyad</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  {tb.nameLabel}
+                </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
@@ -377,14 +401,14 @@ export default function PublicOnlineBookingPage() {
                     required
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
-                    placeholder="Örn: Ayşe Yılmaz"
+                    placeholder={locale === "en" ? "e.g. Alex Morgan" : "Örn: Ayşe Yılmaz"}
                     className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm"
                   />
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  WhatsApp Telefon Numaranız
+                  {tb.phoneLabel}
                 </label>
                 <div className="relative">
                   <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -393,7 +417,7 @@ export default function PublicOnlineBookingPage() {
                     required
                     value={contactPhone}
                     onChange={(e) => setContactPhone(e.target.value)}
-                    placeholder="05XX XXX XX XX"
+                    placeholder={tb.phoneHint}
                     className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm"
                   />
                 </div>
@@ -401,13 +425,17 @@ export default function PublicOnlineBookingPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Notunuz (Opsiyonel)
+                {tb.notesLabel}
               </label>
               <input
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Eklemek istediğiniz bir detay varsa yazabilirsiniz..."
+                placeholder={
+                  locale === "en"
+                    ? "Any details you'd like to share..."
+                    : "Eklemek istediğiniz bir detay varsa yazabilirsiniz..."
+                }
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
               />
             </div>
@@ -425,16 +453,15 @@ export default function PublicOnlineBookingPage() {
                 className="mt-0.5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-500"
               />
               <span>
-                Randevu ve WhatsApp bilgilendirme mesajları kapsamında kişisel verilerimin işlenmesine ilişkin{" "}
+                {tb.kvkkLabel}{" "}
                 <a
                   href="/kvkk"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-semibold text-emerald-700 underline"
                 >
-                  KVKK Aydınlatma Metni
+                  {locale === "en" ? "Privacy / GDPR Policy" : "KVKK Aydınlatma Metni"}
                 </a>
-                &apos;ni okudum ve onaylıyorum.
               </span>
             </label>
 
@@ -455,9 +482,11 @@ export default function PublicOnlineBookingPage() {
               <CalendarCheck2 className="w-4 h-4" />
               <span>
                 {submitting
-                  ? "Randevunuz Oluşturuluyor..."
+                  ? tb.submittingBtn
                   : selectedTime
-                  ? `${selectedTime} İçin Randevuyu Onayla`
+                  ? `${selectedTime} — ${tb.submitBtn}`
+                  : locale === "en"
+                  ? "Select an available slot above"
                   : "Önce Yukarıdan Boş Saat Seçin"}
               </span>
             </button>
