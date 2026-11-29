@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
     const origin =
       summary.fields.NEXT_PUBLIC_APP_URL.value ||
       req.nextUrl.origin ||
-      "https://takwimo.vercel.app";
+      "https://takwimo.com";
     const baseUrl = origin.replace(/\/$/, "");
 
     return NextResponse.json({

@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { setSessionCookie } from "@/lib/session";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimitAsync } from "@/lib/rate-limit";
 import { recordAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/tenant-guard";
 
@@ -16,8 +16,9 @@ const registerSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const ip = req.headers.get("x-forwarded-for") ?? "local";
-    const rl = checkRateLimit(`register:${ip}`, 10, 60_000);
+    const rawForwarded = req.headers.get("x-forwarded-for");
+    const ip = rawForwarded ? rawForwarded.split(",")[0].trim() : "local";
+    const rl = await checkRateLimitAsync(`register:${ip}`, 10, 60_000);
     if (!rl.allowed) {
       return NextResponse.json({ error: "Çok fazla kayıt denemesi." }, { status: 429 });
     }

@@ -33,6 +33,23 @@ export async function POST(req: NextRequest) {
 
     const payCfg = await getPlatformConfigMap(["IYZICO_API_KEY", "IYZICO_SECRET_KEY"]);
     const hasIyzico = Boolean(payCfg.IYZICO_API_KEY && payCfg.IYZICO_SECRET_KEY);
+    const allowDemoBilling = process.env.ALLOW_DEMO_BILLING === "true";
+
+    if (plan.priceTry > 0 && process.env.NODE_ENV === "production" && !allowDemoBilling) {
+      if (!hasIyzico) {
+        throw new ApiError(
+          503,
+          "Online ödeme altyapısı henüz aktif değil. Paket yükseltme için TAKWİMO yöneticisi ile iletişime geçin.",
+          "BILLING_NOT_CONFIGURED"
+        );
+      }
+      throw new ApiError(
+        503,
+        "İyzico ödeme doğrulama akışı tamamlanmadan doğrudan paket aktivasyonu yapılamaz. Lütfen yönetici onaylı aktivasyon kullanın.",
+        "PAYMENT_VERIFICATION_REQUIRED"
+      );
+    }
+
     const provider = plan.priceTry === 0 ? "MANUAL" : hasIyzico ? "IYZICO" : "DEMO";
     const providerRef = `TKV-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 

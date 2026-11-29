@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { hashToken } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
 import { handleApiError } from "@/lib/tenant-guard";
+import { checkRateLimitAsync } from "@/lib/rate-limit";
 
 const resetSchema = z.object({
   token: z.string().min(10, "Geçersiz sıfırlama bağlantısı."),
@@ -13,6 +14,16 @@ const resetSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const rawForwarded = req.headers.get("x-forwarded-for");
+    const ip = rawForwarded ? rawForwarded.split(",")[0].trim() : "local";
+    const rl = await checkRateLimitAsync(`reset-pw:${ip}`, 10, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Çok fazla şifre sıfırlama denemesi. Lütfen 1 dakika bekleyin." },
+        { status: 429 }
+      );
+    }
+
     const parsed = resetSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(
