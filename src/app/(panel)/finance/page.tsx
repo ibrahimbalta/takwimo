@@ -12,6 +12,7 @@ import {
   CreditCard,
 } from "lucide-react";
 import { formatDateTR } from "@/lib/utils";
+import { getClientLocale, type Locale } from "@/lib/i18n";
 
 interface FinanceData {
   range: string;
@@ -66,7 +67,19 @@ interface SimpleContact {
 }
 
 export default function FinanceAndPackagesPage() {
+  const [locale, setLocale] = useState<Locale>("tr");
+  const isEn = locale === "en";
   const [range, setRange] = useState<"today" | "7d" | "month" | "all">("month");
+
+  useEffect(() => {
+    setLocale(getClientLocale());
+    function onLocale(e: Event) {
+      const next = (e as CustomEvent<Locale>).detail;
+      if (next === "tr" || next === "en") setLocale(next);
+    }
+    window.addEventListener("takvimo-locale-change", onLocale);
+    return () => window.removeEventListener("takvimo-locale-change", onLocale);
+  }, []);
   const [finance, setFinance] = useState<FinanceData | null>(null);
   const [packages, setPackages] = useState<PackageRow[]>([]);
   const [contacts, setContacts] = useState<SimpleContact[]>([]);
@@ -146,19 +159,23 @@ export default function FinanceAndPackagesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight">
-            Kasa, Ciro, Prim & Seans Paketleri
+            {isEn
+              ? "Cashflow, Revenue, Commissions & Session Packages"
+              : "Kasa, Ciro, Prim & Seans Paketleri"}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            Tamamlanan randevu gelirleri, kaporalar, personel primleri ve müşteri seans paketleri.
+            {isEn
+              ? "Completed appointment revenue, deposits, staff commissions, and customer session packages."
+              : "Tamamlanan randevu gelirleri, kaporalar, personel primleri ve müşteri seans paketleri."}
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200 self-start">
           {[
-            { id: "today", label: "Bugün" },
-            { id: "7d", label: "7 Gün" },
-            { id: "month", label: "Bu Ay" },
-            { id: "all", label: "Tümü" },
+            { id: "today", label: isEn ? "Today" : "Bugün" },
+            { id: "7d", label: isEn ? "7 Days" : "7 Gün" },
+            { id: "month", label: isEn ? "This Month" : "Bu Ay" },
+            { id: "all", label: isEn ? "All" : "Tümü" },
           ].map((r) => (
             <button
               key={r.id}

@@ -6,17 +6,40 @@ import Link from "next/link";
 import { Menu, X, ArrowRight, ChevronRight } from "lucide-react";
 import { TakvimoLogo } from "@/components/TakvimoLogo";
 import { CustomScroll } from "@/components/CustomScroll";
+import { getClientLocale, type Locale } from "@/lib/i18n";
 
-const LINKS = [
+const LINKS_TR = [
   { href: "/#canli-demo", label: "Canlı Demo", isAnchor: true },
   { href: "/nasil-calisir", label: "Nasıl Çalışır?", isAnchor: false },
   { href: "/referanslar", label: "Referanslar", isAnchor: false },
   { href: "/#fiyatlandirma", label: "Fiyatlandırma", isAnchor: true },
+  { href: "/iletisim", label: "İletişim", isAnchor: false },
   { href: "/#sss", label: "Sık Sorulan Sorular", isAnchor: true },
+];
+
+const LINKS_EN = [
+  { href: "/#canli-demo", label: "Live Demo", isAnchor: true },
+  { href: "/nasil-calisir", label: "How It Works", isAnchor: false },
+  { href: "/referanslar", label: "Case Studies", isAnchor: false },
+  { href: "/#fiyatlandirma", label: "Pricing", isAnchor: true },
+  { href: "/iletisim", label: "Contact", isAnchor: false },
+  { href: "/#sss", label: "FAQ", isAnchor: true },
 ];
 
 export function LandingMobileMenu({ isLoggedIn }: { isLoggedIn: boolean }) {
   const [open, setOpen] = useState(false);
+  const [locale, setLocale] = useState<Locale>("tr");
+  const LINKS = locale === "en" ? LINKS_EN : LINKS_TR;
+
+  useEffect(() => {
+    setLocale(getClientLocale());
+    function onLocale(e: Event) {
+      const next = (e as CustomEvent<Locale>).detail;
+      if (next === "tr" || next === "en") setLocale(next);
+    }
+    window.addEventListener("takvimo-locale-change", onLocale);
+    return () => window.removeEventListener("takvimo-locale-change", onLocale);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -95,7 +118,15 @@ export function LandingMobileMenu({ isLoggedIn }: { isLoggedIn: boolean }) {
                   onClick={() => setOpen(false)}
                   className="w-full h-11 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors"
                 >
-                  <span>{isLoggedIn ? "Panele Git" : "Ücretsiz Başla"}</span>
+                  <span>
+                    {isLoggedIn
+                      ? locale === "en"
+                        ? "Go to Dashboard"
+                        : "Panele Git"
+                      : locale === "en"
+                      ? "Start Free"
+                      : "Ücretsiz Başla"}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 {!isLoggedIn && (
@@ -104,7 +135,7 @@ export function LandingMobileMenu({ isLoggedIn }: { isLoggedIn: boolean }) {
                     onClick={() => setOpen(false)}
                     className="w-full h-10 rounded-xl bg-white border border-slate-200 hover:border-emerald-300 text-slate-700 text-xs font-semibold flex items-center justify-center transition-colors"
                   >
-                    Hesabım Var · Giriş Yap
+                    {locale === "en" ? "Already have an account · Sign In" : "Hesabım Var · Giriş Yap"}
                   </Link>
                 )}
               </div>

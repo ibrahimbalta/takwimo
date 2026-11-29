@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Star, Quote, Sparkles } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { getCmsContent } from "@/lib/cms";
+import { getServerLocale } from "@/lib/i18n-server";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,9 @@ export const metadata = {
 };
 
 export default async function ReferencesPage() {
-  const [session, cms] = await Promise.all([getSession(), getCmsContent()]);
+  const locale = await getServerLocale();
+  const isEn = locale === "en";
+  const [session, cms] = await Promise.all([getSession(), getCmsContent(locale)]);
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col overflow-x-hidden">
@@ -24,7 +27,9 @@ export default async function ReferencesPage() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-5">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Müşteri Hikayeleri & Referanslar</span>
+            <span>
+              {isEn ? "Customer Stories & Case Studies" : "Müşteri Hikayeleri & Referanslar"}
+            </span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.1]">
             {cms.referencesTitle}
@@ -39,7 +44,7 @@ export default async function ReferencesPage() {
       <section className="py-10 bg-[#FAFAF9] border-b border-slate-200/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-4">
           <p className="text-center text-[11px] font-bold uppercase tracking-widest text-slate-400">
-            TAKWİMO&apos;ya Güvenen Ekipler
+            {isEn ? "Teams That Trust TAKWİMO" : "TAKWİMO'ya Güvenen Ekipler"}
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {cms.referenceBrands.map((brand) => (
@@ -112,10 +117,14 @@ export default async function ReferencesPage() {
       <section className="py-16 bg-emerald-950 text-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-5">
           <h2 className="text-2xl sm:text-4xl font-bold tracking-tight">
-            Siz de randevu trafiğinizi düzene sokun.
+            {isEn
+              ? "Streamline your appointment workflow today."
+              : "Siz de randevu trafiğinizi düzene sokun."}
           </h2>
           <p className="text-sm sm:text-base text-emerald-100/85 max-w-xl mx-auto">
-            ₺0 ücretsiz Başlangıç paketiyle bugün deneyin, ekibiniz büyüdükçe yükseltin.
+            {isEn
+              ? "Try it free with our $0 Starter plan today and upgrade as your team grows."
+              : "₺0 ücretsiz Başlangıç paketiyle bugün deneyin, ekibiniz büyüdükçe yükseltin."}
           </p>
           <Link
             href={session ? "/dashboard" : "/login"}

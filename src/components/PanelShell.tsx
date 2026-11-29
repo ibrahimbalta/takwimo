@@ -392,7 +392,9 @@ export function PanelShell({
               className="inline-flex items-center justify-center gap-1.5 w-9 h-9 md:w-auto md:h-8 md:px-3 rounded-full text-xs font-semibold bg-white text-emerald-700 border border-slate-200/90 hover:bg-emerald-50 hover:border-emerald-200 transition-colors shadow-2xs"
             >
               <HelpCircle className="w-4 h-4 text-[#06B26B]" />
-              <span className="hidden md:inline">Nasıl Kullanılır?</span>
+              <span className="hidden md:inline">
+                {locale === "en" ? "How to Use?" : "Nasıl Kullanılır?"}
+              </span>
             </button>
 
             {integrationMode === "DEMO" ? (
@@ -406,7 +408,7 @@ export function PanelShell({
             ) : (
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
                 <span className="w-2 h-2 rounded-full bg-[#06B26B] animate-pulse" />
-                <span>Canlı</span>
+                <span>{locale === "en" ? "Live" : "Canlı"}</span>
               </span>
             )}
 
