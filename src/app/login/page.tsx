@@ -79,6 +79,7 @@ export default function LoginPage() {
     setError(null);
   }
 
+  const isEn = locale === "en";
   return (
     <div className="min-h-screen bg-[#FAFAF9] grid grid-cols-1 lg:grid-cols-12">
       {/* Left Editorial Brand Column (Desktop) */}
@@ -86,16 +87,26 @@ export default function LoginPage() {
         <div className="absolute -right-24 -bottom-24 w-80 h-80 rounded-full bg-emerald-600/20 blur-3xl pointer-events-none" />
         <div className="relative z-10 space-y-10">
           <Link href="/" className="inline-block">
-            <TakvimoLogo variant="dark" subtitle="Tek gelen kutusu. Tek takvim. Tek ekip." />
+            <TakvimoLogo
+              variant="dark"
+              subtitle={
+                isEn
+                  ? "One inbox. One calendar. One team."
+                  : "Tek gelen kutusu. Tek takvim. Tek ekip."
+              }
+            />
           </Link>
 
           <div className="space-y-4">
             <h2 className="text-3xl font-bold tracking-tight leading-snug">
-              Müşteri mesajlarınız ve randevularınız tek güvenli ekranda.
+              {isEn
+                ? "Your customer chats and appointments in one secure workspace."
+                : "Müşteri mesajlarınız ve randevularınız tek güvenli ekranda."}
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Karmaşık menüler yok. WhatsApp&apos;tan gelen mesajı okuyun, boş yeşil saati seçin;
-              randevu Google Takvim&apos;e işlensin ve onay mesajı otomatik gitsin.
+              {isEn
+                ? "No cluttered menus. Read incoming WhatsApp messages, pick an open green slot, sync directly to Google Calendar, and send automated confirmations."
+                : "Karmaşık menüler yok. WhatsApp'tan gelen mesajı okuyun, boş yeşil saati seçin; randevu Google Takvim'e işlensin ve onay mesajı otomatik gitsin."}
             </p>
           </div>
 
@@ -105,8 +116,14 @@ export default function LoginPage() {
                 <MessageSquare className="w-3.5 h-3.5" />
               </span>
               <div>
-                <p className="font-semibold text-white">Ortak WhatsApp Kutusu</p>
-                <p className="text-xs text-slate-400">Tüm ekip tek numarayı birlikte yönetir.</p>
+                <p className="font-semibold text-white">
+                  {isEn ? "Shared WhatsApp Inbox" : "Ortak WhatsApp Kutusu"}
+                </p>
+                <p className="text-xs text-slate-400">
+                  {isEn
+                    ? "Your entire team manages one official number together."
+                    : "Tüm ekip tek numarayı birlikte yönetir."}
+                </p>
               </div>
             </li>
             <li className="flex items-start gap-3">
@@ -114,8 +131,14 @@ export default function LoginPage() {
                 <CalendarCheck2 className="w-3.5 h-3.5" />
               </span>
               <div>
-                <p className="font-semibold text-white">Çakışmasız Google Takvim</p>
-                <p className="text-xs text-slate-400">Boş saatler yeşil, dolu saatler kırmızı görünür.</p>
+                <p className="font-semibold text-white">
+                  {isEn ? "Conflict-Free Google Calendar" : "Çakışmasız Google Takvim"}
+                </p>
+                <p className="text-xs text-slate-400">
+                  {isEn
+                    ? "Open slots appear green, booked slots appear red."
+                    : "Boş saatler yeşil, dolu saatler kırmızı görünür."}
+                </p>
               </div>
             </li>
             <li className="flex items-start gap-3">
@@ -123,8 +146,14 @@ export default function LoginPage() {
                 <ShieldCheck className="w-3.5 h-3.5" />
               </span>
               <div>
-                <p className="font-semibold text-white">KVKK & 256-Bit Güvenlik</p>
-                <p className="text-xs text-slate-400">Her işletmenin verisi tamamen izole ve şifrelidir.</p>
+                <p className="font-semibold text-white">
+                  {isEn ? "GDPR & 256-Bit Security" : "KVKK & 256-Bit Güvenlik"}
+                </p>
+                <p className="text-xs text-slate-400">
+                  {isEn
+                    ? "Every business workspace is strictly isolated and encrypted."
+                    : "Her işletmenin verisi tamamen izole ve şifrelidir."}
+                </p>
               </div>
             </li>
           </ul>
@@ -132,7 +161,11 @@ export default function LoginPage() {
 
         <div className="relative z-10 pt-6 border-t border-slate-800 flex items-center gap-2 text-xs text-slate-400">
           <Lock className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Güvenli Oturum · HTTP-Only Şifreli Çerez Koruması</span>
+          <span>
+            {isEn
+              ? "Secure Session · HTTP-Only Encrypted Cookie Protection"
+              : "Güvenli Oturum · HTTP-Only Şifreli Çerez Koruması"}
+          </span>
         </div>
       </div>
 
@@ -145,7 +178,7 @@ export default function LoginPage() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-emerald-300 hover:text-emerald-700 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Ana Sayfaya Dön</span>
+              <span>{tl.backHome}</span>
             </Link>
             <div className="lg:hidden">
               <TakvimoLogo variant="light" size="sm" />
@@ -155,11 +188,21 @@ export default function LoginPage() {
           <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 sm:p-8 space-y-6">
             <div className="space-y-1">
               <h1 className="text-2xl font-bold text-slate-950 tracking-tight">
-                {mode === "login" ? "Panele Giriş Yapın" : "Yeni İşletme Hesabı Açın"}
+                {mode === "login"
+                  ? isEn
+                    ? "Sign In to Dashboard"
+                    : "Panele Giriş Yapın"
+                  : isEn
+                  ? "Create Business Account"
+                  : "Yeni İşletme Hesabı Açın"}
               </h1>
               <p className="text-xs sm:text-sm text-slate-500">
                 {mode === "login"
-                  ? "E-posta ve şifrenizi yazarak işletme panelinize girin."
+                  ? isEn
+                    ? "Enter your email and password to access your business workspace."
+                    : "E-posta ve şifrenizi yazarak işletme panelinize girin."
+                  : isEn
+                  ? "Create your free account in 1 minute and get started immediately."
                   : "1 dakikada ücretsiz hesabınızı oluşturup hemen kullanmaya başlayın."}
               </p>
             </div>
@@ -205,27 +248,27 @@ export default function LoginPage() {
                 <>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      İşletme veya Klinik Adı
+                      {tl.businessName}
                     </label>
                     <input
                       type="text"
                       required
                       value={businessName}
                       onChange={(e) => setBusinessName(e.target.value)}
-                      placeholder="Örn: Klinik Nova Estetik"
+                      placeholder={isEn ? "e.g. Nova Aesthetics Clinic" : "Örn: Klinik Nova Estetik"}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Adınız Soyadınız
+                      {tl.fullName}
                     </label>
                     <input
                       type="text"
                       required
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="Örn: Elif Yılmaz"
+                      placeholder={isEn ? "e.g. Alex Morgan" : "Örn: Elif Yılmaz"}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
                     />
                   </div>
@@ -234,14 +277,14 @@ export default function LoginPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  E-posta Adresiniz
+                  {tl.email}
                 </label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="ornek@isletme.com"
+                  placeholder={isEn ? "you@company.com" : "ornek@isletme.com"}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
                 />
               </div>
@@ -249,14 +292,14 @@ export default function LoginPage() {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-semibold text-slate-700">
-                    Şifreniz
+                    {tl.password}
                   </label>
                   {mode === "login" && (
                     <Link
                       href="/forgot-password"
                       className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"
                     >
-                      Şifremi unuttum
+                      {tl.forgotPw}
                     </Link>
                   )}
                 </div>
@@ -303,7 +346,9 @@ export default function LoginPage() {
                 <span>{tl.demoBtn}</span>
               </button>
               <p className="text-[11px] text-center text-slate-400">
-                Sistemi hemen denemek için yukarıdaki butona basıp Giriş Yap&apos;a tıklayın.
+                {isEn
+                  ? "Click the button above and press Sign In to explore the demo instantly."
+                  : "Sistemi hemen denemek için yukarıdaki butona basıp Giriş Yap'a tıklayın."}
               </p>
             </div>
           </div>
@@ -311,11 +356,11 @@ export default function LoginPage() {
           <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1">
               <Check className="w-3.5 h-3.5 text-emerald-600" />
-              Kullanıcı başı ücret yok
+              {isEn ? "No per-user fees" : "Kullanıcı başı ücret yok"}
             </span>
             <span className="inline-flex items-center gap-1">
               <Check className="w-3.5 h-3.5 text-emerald-600" />
-              KVKK uyumlu
+              {isEn ? "GDPR & KVKK compliant" : "KVKK uyumlu"}
             </span>
           </div>
         </div>

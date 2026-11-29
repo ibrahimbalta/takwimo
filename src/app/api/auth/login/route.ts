@@ -33,8 +33,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: parsed.data.email.toLowerCase().trim() },
+    const normalizedEmail = parsed.data.email.toLowerCase().trim();
+    let user = await prisma.user.findUnique({
+      where: { email: normalizedEmail },
       include: {
         memberships: {
           where: { isActive: true },
@@ -43,6 +44,59 @@ export async function POST(req: NextRequest) {
         },
       },
     });
+
+    // Auto-provision the public demo workspace if DB was freshly initialized without running seed
+    if (!user && normalizedEmail === "elif@takvimo.demo" && parsed.data.password === "Takvimo123!") {
+      const passwordHash = await bcrypt.hash("Takvimo123!", 10);
+      await prisma.$transaction(async (tx) => {
+        const demoTenant = await tx.tenant.upsert({
+          where: { slug: "klinik-nova" },
+          update: {},
+          create: {
+            name: "Klinik Nova Estetik (Demo)",
+            slug: "klinik-nova",
+            timezone: "Europe/Istanbul",
+            workStartHour: "09:00",
+            workEndHour: "18:30",
+            planTier: "STARTER",
+          },
+        });
+        const demoUser = await tx.user.create({
+          data: {
+            email: "elif@takvimo.demo",
+            name: "Elif Yılmaz",
+            passwordHash,
+          },
+        });
+        await tx.membership.create({
+          data: {
+            tenantId: demoTenant.id,
+            userId: demoUser.id,
+            role: "OWNER",
+            colorHex: "#7C3AED",
+          },
+        });
+        await tx.whatsappAccount.create({
+          data: {
+            tenantId: demoTenant.id,
+            displayPhone: "+90 532 000 11 22 (Demo)",
+            mode: "DEMO",
+            status: "CONNECTED",
+          },
+        });
+      });
+
+      user = await prisma.user.findUnique({
+        where: { email: normalizedEmail },
+        include: {
+          memberships: {
+            where: { isActive: true },
+            include: { tenant: true },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      });
+    }
 
     if (!user) {
       return NextResponse.json({ error: "E-posta veya şifre hatalı." }, { status: 401 });
