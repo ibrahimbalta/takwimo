@@ -15,6 +15,8 @@ export type PlatformConfigKey =
   | "EMAIL_FROM"
   | "IYZICO_API_KEY"
   | "IYZICO_SECRET_KEY"
+  | "STRIPE_SECRET_KEY"
+  | "STRIPE_WEBHOOK_SECRET"
   | "GEMINI_API_KEY";
 
 export const PLATFORM_CONFIG_DEFS: Record<
@@ -34,6 +36,8 @@ export const PLATFORM_CONFIG_DEFS: Record<
   EMAIL_FROM: { isSecret: false, group: "EMAIL" },
   IYZICO_API_KEY: { isSecret: true, group: "PAYMENT" },
   IYZICO_SECRET_KEY: { isSecret: true, group: "PAYMENT" },
+  STRIPE_SECRET_KEY: { isSecret: true, group: "PAYMENT" },
+  STRIPE_WEBHOOK_SECRET: { isSecret: true, group: "PAYMENT" },
   GEMINI_API_KEY: { isSecret: true, group: "AI" },
 };
 

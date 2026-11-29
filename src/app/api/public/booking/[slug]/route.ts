@@ -11,6 +11,7 @@ import { scheduleAppointmentAutomations } from "@/lib/automation-engine";
 import { checkRateLimitAsync } from "@/lib/rate-limit";
 import { assertAppointmentLimit } from "@/lib/plan-limits";
 import { ApiError } from "@/lib/tenant-guard";
+import { getDayBoundsInTimezone, zonedDateTimeToUtc } from "@/lib/timezone";
 
 function parseHHMM(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
@@ -82,10 +83,10 @@ export async function GET(
   let slots: Array<{ time: string; available: boolean }> | undefined;
 
   if (dateParam && memberIdParam) {
+    const tz = tenant.timezone || "Europe/Istanbul";
     const startMins = parseHHMM(tenant.workStartHour);
     const endMins = parseHHMM(tenant.workEndHour);
-    const dayStart = new Date(`${dateParam}T00:00:00+03:00`);
-    const dayEnd = new Date(`${dateParam}T23:59:59+03:00`);
+    const { dayStart, dayEnd } = getDayBoundsInTimezone(dateParam, tz);
 
     const busy = await getMemberBusyIntervals({
       tenantId: tenant.id,
@@ -100,7 +101,7 @@ export async function GET(
       const hh = String(Math.floor(m / 60)).padStart(2, "0");
       const mm = String(m % 60).padStart(2, "0");
       const time = `${hh}:${mm}`;
-      const slotStart = new Date(`${dateParam}T${time}:00+03:00`);
+      const slotStart = zonedDateTimeToUtc(dateParam, time, tz);
       const slotEnd = new Date(slotStart.getTime() + durationMinutes * 60_000);
 
       const isPast = slotStart.getTime() < nowMs + 15 * 60_000;
@@ -215,7 +216,11 @@ export async function POST(
 
   const durationMinutes = service?.durationMinutes ?? 30;
   const title = service?.name ?? parsed.data.customTitle?.trim() ?? "Online Randevu";
-  const startAt = new Date(`${parsed.data.date}T${parsed.data.time}:00+03:00`);
+  const startAt = zonedDateTimeToUtc(
+    parsed.data.date,
+    parsed.data.time,
+    tenant.timezone || "Europe/Istanbul"
+  );
   const endAt = new Date(startAt.getTime() + durationMinutes * 60_000);
 
   const conflict = await checkMemberCalendarConflict({

@@ -32,10 +32,13 @@ export async function GET() {
 
     const [quota, payCfg] = await Promise.all([
       getTenantUsageAndQuota(session.tenantId, tenant.planTier),
-      getPlatformConfigMap(["IYZICO_API_KEY", "IYZICO_SECRET_KEY"]),
+      getPlatformConfigMap(["IYZICO_API_KEY", "IYZICO_SECRET_KEY", "STRIPE_SECRET_KEY"]),
     ]);
-    const paymentProvider =
-      payCfg.IYZICO_API_KEY && payCfg.IYZICO_SECRET_KEY ? "IYZICO" : "DEMO";
+    const paymentProvider = payCfg.STRIPE_SECRET_KEY
+      ? "STRIPE"
+      : payCfg.IYZICO_API_KEY && payCfg.IYZICO_SECRET_KEY
+      ? "IYZICO"
+      : "DEMO";
 
     return NextResponse.json({
       tenant,

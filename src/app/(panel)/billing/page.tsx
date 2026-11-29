@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { formatDateTR, getSubscriptionAlert } from "@/lib/utils";
 import type { PlanDefinition, PlanTierId } from "@/lib/plans";
+import { getClientLocale, type Locale } from "@/lib/i18n";
 
 interface TransactionRow {
   id: string;
@@ -51,7 +52,7 @@ interface BillingResponse {
     maxMonthlyMessages: number | null;
   };
   transactions: TransactionRow[];
-  paymentProvider: "IYZICO" | "DEMO";
+  paymentProvider: "STRIPE" | "IYZICO" | "DEMO";
 }
 
 function UsageBar({
@@ -91,10 +92,21 @@ function UsageBar({
 }
 
 export default function BillingPage() {
+  const [locale, setLocale] = useState<Locale>("tr");
   const [data, setData] = useState<BillingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [upgradingPlan, setUpgradingPlan] = useState<PlanTierId | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  useEffect(() => {
+    setLocale(getClientLocale());
+    function onLocale(e: Event) {
+      const next = (e as CustomEvent<Locale>).detail;
+      if (next === "tr" || next === "en") setLocale(next);
+    }
+    window.addEventListener("takvimo-locale-change", onLocale);
+    return () => window.removeEventListener("takvimo-locale-change", onLocale);
+  }, []);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/billing");
@@ -126,6 +138,21 @@ export default function BillingPage() {
     setFeedback(null);
     setUpgradingPlan(planTier);
     try {
+      if (data?.paymentProvider === "STRIPE" && planTier !== "STARTER") {
+        const sRes = await fetch("/api/billing/stripe-checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ planTier }),
+        });
+        const sJson = await sRes.json();
+        if (!sRes.ok || !sJson.url) {
+          setFeedback({ type: "err", text: sJson.error ?? "Stripe ödeme oturumu başlatılamadı." });
+          return;
+        }
+        window.location.href = sJson.url;
+        return;
+      }
+
       const res = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -285,29 +312,35 @@ export default function BillingPage() {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-base font-bold text-slate-900">{plan.name}</h2>
+                    <h2 className="text-base font-bold text-slate-900">
+                      {locale === "en" ? plan.nameEn : plan.name}
+                    </h2>
                     {isCurrent ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
                         <Sparkles className="w-3 h-3" />
-                        Aktif Plan
+                        {locale === "en" ? "Active Plan" : "Aktif Plan"}
                       </span>
-                    ) : plan.badge ? (
+                    ) : (locale === "en" ? plan.badgeEn : plan.badge) ? (
                       <span className="px-2.5 py-0.5 rounded-full bg-slate-900 text-white text-[11px] font-semibold">
-                        {plan.badge}
+                        {locale === "en" ? plan.badgeEn : plan.badge}
                       </span>
                     ) : null}
                   </div>
 
                   <div className="mt-4 flex items-baseline gap-1.5">
                     <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
-                      {plan.priceLabel}
+                      {locale === "en" ? plan.priceUsdLabel : plan.priceLabel}
                     </span>
-                    <span className="text-xs text-slate-500">{plan.periodLabel}</span>
+                    <span className="text-xs text-slate-500">
+                      {locale === "en" ? plan.periodLabelEn : plan.periodLabel}
+                    </span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">{plan.description}</p>
+                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                    {locale === "en" ? plan.descriptionEn : plan.description}
+                  </p>
 
                   <ul className="mt-5 space-y-2.5">
-                    {plan.features.map((f) => (
+                    {(locale === "en" ? plan.featuresEn : plan.features).map((f) => (
                       <li key={f} className="flex items-start gap-2 text-xs text-slate-700">
                         <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                         <span>{f}</span>

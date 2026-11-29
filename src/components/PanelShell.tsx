@@ -27,6 +27,8 @@ import {
 import { cn, formatDateTR, getSubscriptionAlert } from "@/lib/utils";
 import { TakvimoLogo } from "@/components/TakvimoLogo";
 import { CustomScroll } from "@/components/CustomScroll";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { getClientLocale, type Locale } from "@/lib/i18n";
 
 export interface SessionInfo {
   name: string;
@@ -42,33 +44,40 @@ const ROLE_LABELS: Record<string, string> = {
   STAFF: "Ekip Üyesi",
 };
 
+const ROLE_LABELS_EN: Record<string, string> = {
+  OWNER: "Business Owner",
+  ADMIN: "Admin",
+  STAFF: "Team Member",
+};
+
 interface NavItem {
   href: string;
   label: string;
+  labelEn: string;
   icon: React.ComponentType<{ className?: string }>;
   glow: string;
   roles: string[];
   group: "OPERASYON" | "ISLETME" | "SISTEM";
 }
 
-const NAV_GROUPS: Array<{ id: NavItem["group"]; label: string }> = [
-  { id: "OPERASYON", label: "Operasyon" },
-  { id: "ISLETME", label: "İşletme & Büyüme" },
-  { id: "SISTEM", label: "Sistem" },
+const NAV_GROUPS: Array<{ id: NavItem["group"]; label: string; labelEn: string }> = [
+  { id: "OPERASYON", label: "Operasyon", labelEn: "Operations" },
+  { id: "ISLETME", label: "İşletme & Büyüme", labelEn: "Business & Growth" },
+  { id: "SISTEM", label: "Sistem", labelEn: "System" },
 ];
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Özet Ekran", icon: LayoutDashboard, glow: "from-emerald-400 to-teal-400", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
-  { href: "/inbox", label: "WhatsApp Mesajları", icon: MessageSquare, glow: "from-green-400 to-emerald-500", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
-  { href: "/calendar", label: "Takvim", icon: Calendar, glow: "from-emerald-400 to-cyan-400", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
-  { href: "/appointments", label: "Randevular", icon: CalendarCheck2, glow: "from-sky-400 to-blue-500", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
-  { href: "/customers", label: "Müşteriler (CRM)", icon: Contact, glow: "from-teal-400 to-emerald-500", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
-  { href: "/services", label: "Hizmetler & Link", icon: Briefcase, glow: "from-teal-400 to-emerald-500", roles: ["OWNER", "ADMIN"], group: "ISLETME" },
-  { href: "/team", label: "Ekip & Çalışanlar", icon: Users, glow: "from-emerald-400 to-teal-500", roles: ["OWNER", "ADMIN"], group: "ISLETME" },
-  { href: "/automations", label: "Otomatik Mesajlar", icon: Zap, glow: "from-amber-400 to-orange-400", roles: ["OWNER", "ADMIN"], group: "ISLETME" },
-  { href: "/integrations", label: "Bağlantılar", icon: Plug, glow: "from-teal-400 to-cyan-400", roles: ["OWNER", "ADMIN", "STAFF"], group: "SISTEM" },
-  { href: "/settings", label: "Ayarlar & KVKK", icon: Settings, glow: "from-slate-300 to-slate-400", roles: ["OWNER", "ADMIN"], group: "SISTEM" },
-  { href: "/billing", label: "Abonelik", icon: CreditCard, glow: "from-rose-400 to-pink-400", roles: ["OWNER", "ADMIN"], group: "SISTEM" },
+  { href: "/dashboard", label: "Özet Ekran", labelEn: "Dashboard", icon: LayoutDashboard, glow: "from-emerald-400 to-teal-400", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
+  { href: "/inbox", label: "WhatsApp Mesajları", labelEn: "WhatsApp Inbox", icon: MessageSquare, glow: "from-green-400 to-emerald-500", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
+  { href: "/calendar", label: "Takvim", labelEn: "Calendar", icon: Calendar, glow: "from-emerald-400 to-cyan-400", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
+  { href: "/appointments", label: "Randevular", labelEn: "Appointments", icon: CalendarCheck2, glow: "from-sky-400 to-blue-500", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
+  { href: "/customers", label: "Müşteriler (CRM)", labelEn: "Customers (CRM)", icon: Contact, glow: "from-teal-400 to-emerald-500", roles: ["OWNER", "ADMIN", "STAFF"], group: "OPERASYON" },
+  { href: "/services", label: "Hizmetler & Link", labelEn: "Services & Link", icon: Briefcase, glow: "from-teal-400 to-emerald-500", roles: ["OWNER", "ADMIN"], group: "ISLETME" },
+  { href: "/team", label: "Ekip & Çalışanlar", labelEn: "Team & Staff", icon: Users, glow: "from-emerald-400 to-teal-500", roles: ["OWNER", "ADMIN"], group: "ISLETME" },
+  { href: "/automations", label: "Otomatik Mesajlar", labelEn: "Automations", icon: Zap, glow: "from-amber-400 to-orange-400", roles: ["OWNER", "ADMIN"], group: "ISLETME" },
+  { href: "/integrations", label: "Bağlantılar", labelEn: "Integrations", icon: Plug, glow: "from-teal-400 to-cyan-400", roles: ["OWNER", "ADMIN", "STAFF"], group: "SISTEM" },
+  { href: "/settings", label: "Ayarlar & KVKK", labelEn: "Settings & GDPR", icon: Settings, glow: "from-slate-300 to-slate-400", roles: ["OWNER", "ADMIN"], group: "SISTEM" },
+  { href: "/billing", label: "Abonelik", labelEn: "Billing & Plan", icon: CreditCard, glow: "from-rose-400 to-pink-400", roles: ["OWNER", "ADMIN"], group: "SISTEM" },
 ];
 
 const MOBILE_PRIMARY = [
@@ -97,6 +106,17 @@ export function PanelShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [locale, setLocale] = useState<Locale>("tr");
+
+  useEffect(() => {
+    setLocale(getClientLocale());
+    function onLocale(e: Event) {
+      const next = (e as CustomEvent<Locale>).detail;
+      if (next === "tr" || next === "en") setLocale(next);
+    }
+    window.addEventListener("takvimo-locale-change", onLocale);
+    return () => window.removeEventListener("takvimo-locale-change", onLocale);
+  }, []);
 
   // Restore sidebar preference from localStorage
   useEffect(() => {
@@ -245,18 +265,19 @@ export function PanelShell({
                 <div key={group.id} className="space-y-1">
                   {!collapsed && (
                     <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300/50">
-                      {group.label}
+                      {locale === "en" ? group.labelEn : group.label}
                     </p>
                   )}
                   {items.map((item) => {
                     const Icon = item.icon;
                     const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
                     const showBadge = item.href === "/inbox" && unreadCount > 0;
+                    const itemLabel = locale === "en" ? item.labelEn : item.label;
                     return (
                       <Link
                         key={item.href}
                         href={item.href}
-                        title={collapsed ? item.label : undefined}
+                        title={collapsed ? itemLabel : undefined}
                         aria-current={active ? "page" : undefined}
                         className={cn(
                           "group flex items-center rounded-2xl text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400",
@@ -276,7 +297,7 @@ export function PanelShell({
                         >
                           <Icon className="w-4 h-4" />
                         </span>
-                        {!collapsed && <span className="truncate flex-1">{item.label}</span>}
+                        {!collapsed && <span className="truncate flex-1">{itemLabel}</span>}
                         {showBadge && !collapsed && (
                           <span className="px-1.5 py-0.5 min-w-[20px] text-center rounded-full text-[10px] font-bold bg-rose-500 text-white">
                             {unreadCount > 99 ? "99+" : unreadCount}
@@ -360,6 +381,7 @@ export function PanelShell({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <LanguageSwitcher initialLocale={locale} />
             <button
               type="button"
               onClick={() => setHelpOpen(true)}

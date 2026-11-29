@@ -6,6 +6,7 @@ import { formatDateTR, formatTimeTR } from "@/lib/utils";
 import { HelpBubble } from "@/components/HelpBubble";
 import { CustomScroll } from "@/components/CustomScroll";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { COMMON_TIMEZONES } from "@/lib/timezone";
 
 interface SettingsData {
   tenant: {
@@ -55,6 +56,7 @@ export default function SettingsPage() {
   const [description, setDescription] = useState("");
   const [workStartHour, setWorkStartHour] = useState("09:00");
   const [workEndHour, setWorkEndHour] = useState("18:00");
+  const [timezone, setTimezone] = useState("Europe/Istanbul");
   const [retentionDays, setRetentionDays] = useState(365);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -73,6 +75,7 @@ export default function SettingsPage() {
       setDescription(d.tenant.description ?? "");
       setWorkStartHour(d.tenant.workStartHour);
       setWorkEndHour(d.tenant.workEndHour);
+      if (d.tenant.timezone) setTimezone(d.tenant.timezone);
       setRetentionDays(d.tenant.dataRetentionDays);
     }
   }, []);
@@ -101,6 +104,7 @@ export default function SettingsPage() {
         description: description.trim() || null,
         workStartHour,
         workEndHour,
+        timezone,
         dataRetentionDays: Number(retentionDays),
       }),
     });
@@ -282,6 +286,23 @@ export default function SettingsPage() {
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Saat Dilimi (Timezone)
+            </label>
+            <select
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium"
+            >
+              {COMMON_TIMEZONES.map((tz) => (
+                <option key={tz.value} value={tz.value}>
+                  {tz.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
