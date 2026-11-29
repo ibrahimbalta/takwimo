@@ -6,6 +6,7 @@ import {
   LandingFaqAccordion,
 } from "@/components/LandingInteractive";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
+import { LandingContactForm } from "@/components/LandingContactForm";
 import {
   ArrowRight,
   Check,
@@ -419,6 +420,36 @@ export default async function HomePage() {
           </div>
 
           <LandingFaqAccordion />
+        </div>
+      </section>
+
+      {/* Contact Form Section */}
+      <section id="iletisim" className="py-16 sm:py-20 bg-white border-t border-slate-200/80">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="lg:col-span-5 space-y-3">
+            <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
+              İletişim Kutusu
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-950 tracking-tight">
+              Sorularınız mı var? Bize yazın
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Demo talebi, paket seçimi veya WhatsApp Business kurulumu hakkında merak
+              ettiklerinizi gönderin; mesajınız doğrudan yönetim ekibimize ulaşsın.
+            </p>
+            <div className="pt-2">
+              <Link
+                href="/iletisim"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800"
+              >
+                <span>Detaylı İletişim Sayfasını Aç</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+          <div className="lg:col-span-7">
+            <LandingContactForm />
+          </div>
         </div>
       </section>
 

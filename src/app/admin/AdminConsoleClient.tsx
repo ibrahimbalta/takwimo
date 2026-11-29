@@ -22,10 +22,15 @@ import {
   CalendarPlus,
   Settings,
   FileEdit,
+  Inbox,
+  Plus,
+  CreditCard,
+  Trash2,
 } from "lucide-react";
 import { TakvimoLogo } from "@/components/TakvimoLogo";
 import { AdminPlatformSettings } from "@/components/AdminPlatformSettings";
 import { AdminCmsEditor } from "@/components/AdminCmsEditor";
+import { AdminInquiriesTab } from "@/components/AdminInquiriesTab";
 import { CustomScroll } from "@/components/CustomScroll";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { formatDateTR, formatTimeTR, getSubscriptionAlert } from "@/lib/utils";
@@ -47,12 +52,21 @@ interface TenantRow {
   createdAt: string;
   _count: {
     memberships: number;
+    contacts?: number;
     appointments: number;
     conversations: number;
     googleCalendarConnections: number;
   };
   memberships: TenantMember[];
   whatsappAccounts: Array<{ mode: string; status: string; displayPhone: string }>;
+  paymentTransactions?: Array<{
+    id: string;
+    planTier: string;
+    amountTry: number;
+    provider: string;
+    status: string;
+    createdAt: string;
+  }>;
 }
 
 interface AuditRow {
@@ -74,6 +88,7 @@ interface AdminData {
     totalUsers: number;
     totalAppointments: number;
     totalMessages: number;
+    newInquiriesCount?: number;
     estimatedMrrTry: number;
   };
   tenants: TenantRow[];
@@ -89,12 +104,30 @@ export default function StandaloneAdminCrmPage() {
   const router = useRouter();
   const [data, setData] = useState<AdminData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"tenants" | "activity" | "settings" | "cms">("tenants");
+  const [tab, setTab] = useState<"tenants" | "inquiries" | "activity" | "settings" | "cms">("tenants");
+  const [newInquiriesCount, setNewInquiriesCount] = useState(0);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "EXPIRING" | "SUSPENDED" | "PRO">("ALL");
   const [selectedTenant, setSelectedTenant] = useState<TenantRow | null>(null);
   const [pendingSuspend, setPendingSuspend] = useState<TenantRow | null>(null);
   const [suspending, setSuspending] = useState(false);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createBiz, setCreateBiz] = useState("");
+  const [createOwnerName, setCreateOwnerName] = useState("");
+  const [createOwnerEmail, setCreateOwnerEmail] = useState("");
+  const [createOwnerPassword, setCreateOwnerPassword] = useState("");
+  const [createPlan, setCreatePlan] = useState<"STARTER" | "PRO" | "BUSINESS" | "ENTERPRISE">("PRO");
+  const [createDays, setCreateDays] = useState(30);
+  const [creatingTenant, setCreatingTenant] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  const [payPlan, setPayPlan] = useState<"STARTER" | "PRO" | "BUSINESS" | "ENTERPRISE">("PRO");
+  const [payDays, setPayDays] = useState(30);
+  const [payAmount, setPayAmount] = useState(500);
+  const [recordingPayment, setRecordingPayment] = useState(false);
+  const [pendingDeleteTenant, setPendingDeleteTenant] = useState<TenantRow | null>(null);
+  const [deletingTenant, setDeletingTenant] = useState(false);
 
   const [editStart, setEditStart] = useState("");
   const [editEnd, setEditEnd] = useState("");
@@ -109,6 +142,7 @@ export default function StandaloneAdminCrmPage() {
     if (res.ok) {
       const json = (await res.json()) as AdminData;
       setData(json);
+      setNewInquiriesCount(Number(json.summary.newInquiriesCount ?? 0));
       if (selectedTenant) {
         const refreshed = json.tenants.find((t) => t.id === selectedTenant.id) ?? null;
         setSelectedTenant(refreshed);
@@ -184,6 +218,80 @@ export default function StandaloneAdminCrmPage() {
     router.push("/admin/login");
   }
 
+  async function handleCreateTenant(e: React.FormEvent) {
+    e.preventDefault();
+    setCreatingTenant(true);
+    setCreateError(null);
+    try {
+      const res = await fetch("/api/super-admin/tenants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create_tenant",
+          businessName: createBiz.trim(),
+          ownerName: createOwnerName.trim(),
+          ownerEmail: createOwnerEmail.trim(),
+          ownerPassword: createOwnerPassword,
+          planTier: createPlan,
+          days: createDays,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCreateError(json.error ?? "İşletme oluşturulamadı.");
+        return;
+      }
+      setCreateOpen(false);
+      setCreateBiz("");
+      setCreateOwnerName("");
+      setCreateOwnerEmail("");
+      setCreateOwnerPassword("");
+      await load();
+    } finally {
+      setCreatingTenant(false);
+    }
+  }
+
+  async function handleRecordPayment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedTenant) return;
+    setRecordingPayment(true);
+    try {
+      const res = await fetch("/api/super-admin/tenants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "record_payment",
+          tenantId: selectedTenant.id,
+          planTier: payPlan,
+          days: Number(payDays) || 30,
+          amountTry: Number(payAmount) || 0,
+        }),
+      });
+      if (res.ok) await load();
+    } finally {
+      setRecordingPayment(false);
+    }
+  }
+
+  async function handleDeleteTenant() {
+    if (!pendingDeleteTenant) return;
+    setDeletingTenant(true);
+    try {
+      const res = await fetch(
+        `/api/super-admin/tenants?tenantId=${encodeURIComponent(pendingDeleteTenant.id)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        setPendingDeleteTenant(null);
+        setSelectedTenant(null);
+        await load();
+      }
+    } finally {
+      setDeletingTenant(false);
+    }
+  }
+
   if (loading || !data) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
@@ -237,6 +345,26 @@ export default function StandaloneAdminCrmPage() {
             >
               <Building2 className="w-4 h-4 shrink-0" />
               <span>Müşteri İşletmeler (CRM)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("inquiries")}
+              className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                tab === "inquiries"
+                  ? "bg-emerald-600 text-white"
+                  : "text-slate-400 hover:bg-slate-900 hover:text-white"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Inbox className="w-4 h-4 shrink-0" />
+                <span>İletişim Mesajları</span>
+              </span>
+              {newInquiriesCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">
+                  {newInquiriesCount}
+                </span>
+              )}
             </button>
 
             <button
@@ -318,6 +446,8 @@ export default function StandaloneAdminCrmPage() {
               <h1 className="font-bold text-slate-900 text-base sm:text-lg">
                 {tab === "tenants"
                   ? "Abone İşletmeler & Abonelik Takibi"
+                  : tab === "inquiries"
+                  ? "Gelen İletişim Mesajları"
                   : tab === "settings"
                   ? "Platform Entegrasyonları & Sistem Ayarları"
                   : tab === "cms"
@@ -327,9 +457,19 @@ export default function StandaloneAdminCrmPage() {
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 text-emerald-400 text-[11px] font-bold">
-            SaaS CRM
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Yeni İşletme</span>
+            </button>
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 text-emerald-400 text-[11px] font-bold">
+              SaaS CRM
+            </span>
+          </div>
         </header>
 
         <main className="p-3 sm:p-6 md:p-8 max-w-7xl w-full mx-auto space-y-5">
@@ -600,6 +740,8 @@ export default function StandaloneAdminCrmPage() {
                 </table>
               </div>
             </div>
+          ) : tab === "inquiries" ? (
+            <AdminInquiriesTab onCountChange={setNewInquiriesCount} />
           ) : tab === "settings" ? (
             <AdminPlatformSettings adminEmail={data.admin.email} />
           ) : tab === "cms" ? (
@@ -643,6 +785,20 @@ export default function StandaloneAdminCrmPage() {
         >
           <Building2 className="w-5 h-5" />
           <span>İşletme</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab("inquiries")}
+          className={`relative flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] px-2 py-1.5 rounded-xl text-[10.5px] font-semibold ${
+            tab === "inquiries" ? "text-emerald-400 bg-white/10" : "text-slate-400"
+          }`}
+        >
+          <Inbox className="w-5 h-5" />
+          <span>Mesajlar</span>
+          {newInquiriesCount > 0 && (
+            <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-rose-500" />
+          )}
         </button>
 
         <button
@@ -772,20 +928,104 @@ export default function StandaloneAdminCrmPage() {
               </button>
             </form>
 
-            <div className="grid grid-cols-3 gap-2.5 text-center">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <p className="text-lg font-bold text-slate-900">{selectedTenant._count.memberships}</p>
-                <p className="text-[11px] text-slate-500">Üye</p>
+            <div className="grid grid-cols-4 gap-2 text-center">
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-base font-bold text-slate-900">{selectedTenant._count.memberships}</p>
+                <p className="text-[10.5px] text-slate-500">Üye</p>
               </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <p className="text-lg font-bold text-slate-900">{selectedTenant._count.appointments}</p>
-                <p className="text-[11px] text-slate-500">Randevu</p>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-base font-bold text-slate-900">{selectedTenant._count.contacts ?? 0}</p>
+                <p className="text-[10.5px] text-slate-500">Müşteri</p>
               </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <p className="text-lg font-bold text-slate-900">{selectedTenant._count.conversations}</p>
-                <p className="text-[11px] text-slate-500">Konuşma</p>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-base font-bold text-slate-900">{selectedTenant._count.appointments}</p>
+                <p className="text-[10.5px] text-slate-500">Randevu</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-base font-bold text-slate-900">{selectedTenant._count.conversations}</p>
+                <p className="text-[10.5px] text-slate-500">Konuşma</p>
               </div>
             </div>
+
+            {/* Manual Payment & Plan Activation */}
+            <form
+              onSubmit={handleRecordPayment}
+              className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
+            >
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                <CreditCard className="w-3.5 h-3.5 text-emerald-700" />
+                Manuel Ödeme & Paket Aktivasyonu
+              </h3>
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  value={payPlan}
+                  onChange={(e) => {
+                    const tier = e.target.value as typeof payPlan;
+                    setPayPlan(tier);
+                    setPayAmount(
+                      tier === "ENTERPRISE" ? 2000 : tier === "BUSINESS" ? 1000 : tier === "PRO" ? 500 : 0
+                    );
+                  }}
+                  className="px-2 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold"
+                >
+                  <option value="STARTER">Başlangıç</option>
+                  <option value="PRO">Pro</option>
+                  <option value="BUSINESS">Business</option>
+                  <option value="ENTERPRISE">Enterprise</option>
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={payDays}
+                  onChange={(e) => setPayDays(Number(e.target.value))}
+                  placeholder="Gün"
+                  className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(Number(e.target.value))}
+                  placeholder="Tutar ₺"
+                  className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={recordingPayment}
+                className="w-full py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {recordingPayment ? "Kaydediliyor..." : "Ödemeyi Kaydet & Paketi Aktifleştir"}
+              </button>
+            </form>
+
+            {selectedTenant.paymentTransactions && selectedTenant.paymentTransactions.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Son Ödemeler ({selectedTenant.paymentTransactions.length})
+                </h3>
+                <div className="space-y-1.5">
+                  {selectedTenant.paymentTransactions.map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs"
+                    >
+                      <div>
+                        <span className="font-bold text-slate-900">{tx.planTier}</span>
+                        <span className="text-slate-500"> · {tx.provider}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-bold text-emerald-700">
+                          ₺{tx.amountTry.toLocaleString("tr-TR")}
+                        </span>
+                        <p className="text-[10px] text-slate-400">{formatDateTR(tx.createdAt)}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2.5">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -832,11 +1072,149 @@ export default function StandaloneAdminCrmPage() {
                 </div>
               </div>
             </div>
+
+            <div className="pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteTenant(selectedTenant)}
+                className="w-full py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>İşletmeyi Kalıcı Olarak Sil</span>
+              </button>
+            </div>
             </div>
           </CustomScroll>
           </div>
         </div>
       )}
+
+      {/* Create New Tenant Modal */}
+      {createOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !creatingTenant && setCreateOpen(false)}
+          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={handleCreateTenant}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-950">Yeni Müşteri İşletme Oluştur</h2>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {createError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+                {createError}
+              </div>
+            )}
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">İşletme Adı *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={createBiz}
+                  onChange={(e) => setCreateBiz(e.target.value)}
+                  placeholder="Örn: Klinik Nova"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Yönetici Ad Soyad *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={createOwnerName}
+                  onChange={(e) => setCreateOwnerName(e.target.value)}
+                  placeholder="Örn: Elif Yılmaz"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Yönetici E-posta *</label>
+                <input
+                  type="email"
+                  required
+                  value={createOwnerEmail}
+                  onChange={(e) => setCreateOwnerEmail(e.target.value)}
+                  placeholder="elif@klinik.com"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Şifre (min 8 karakter) *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={createOwnerPassword}
+                  onChange={(e) => setCreateOwnerPassword(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Paket</label>
+                  <select
+                    value={createPlan}
+                    onChange={(e) => setCreatePlan(e.target.value as typeof createPlan)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+                  >
+                    <option value="STARTER">Başlangıç (₺0)</option>
+                    <option value="PRO">Pro (₺500)</option>
+                    <option value="BUSINESS">Business (₺1.000)</option>
+                    <option value="ENTERPRISE">Enterprise (₺2.000)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Süre (Gün)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={3650}
+                    value={createDays}
+                    onChange={(e) => setCreateDays(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={creatingTenant}
+              className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-60"
+            >
+              {creatingTenant ? "Oluşturuluyor..." : "İşletmeyi Oluştur"}
+            </button>
+          </form>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteTenant)}
+        title="İşletmeyi Kalıcı Olarak Sil"
+        description={`"${pendingDeleteTenant?.name ?? ""}" işletmesi ve tüm randevu/müşteri/mesaj verileri kalıcı olarak silinecektir. Bu işlem geri alınamaz.`}
+        confirmLabel="Evet, Kalıcı Sil"
+        variant="danger"
+        loading={deletingTenant}
+        onCancel={() => setPendingDeleteTenant(null)}
+        onConfirm={handleDeleteTenant}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingSuspend)}

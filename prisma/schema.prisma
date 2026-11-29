@@ -421,3 +421,20 @@ model ConsentForm {
 
   @@index([tenantId, contactId])
 }
+
+model ContactInquiry {
+  id           String   @id @default(cuid())
+  name         String
+  email        String
+  phone        String?
+  businessName String?
+  subject      String?
+  message      String
+  status       String   @default("NEW") // NEW | IN_PROGRESS | RESOLVED | ARCHIVED
+  adminNote    String?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status, createdAt])
+}

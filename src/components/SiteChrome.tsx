@@ -8,14 +8,14 @@ export function SiteHeader({
   activePath = "/",
 }: {
   isLoggedIn: boolean;
-  activePath?: "/" | "/nasil-calisir" | "/referanslar";
+  activePath?: "/" | "/nasil-calisir" | "/referanslar" | "/iletisim";
 }) {
   const navLinks = [
     { href: "/#canli-demo", label: "Canlı Demo", active: false },
     { href: "/nasil-calisir", label: "Nasıl Çalışır?", active: activePath === "/nasil-calisir" },
     { href: "/referanslar", label: "Referanslar", active: activePath === "/referanslar" },
     { href: "/#fiyatlandirma", label: "Fiyatlandırma", active: false },
-    { href: "/#sss", label: "SSS", active: false },
+    { href: "/iletisim", label: "İletişim", active: activePath === "/iletisim" },
   ];
 
   return (
@@ -88,6 +88,9 @@ export function SiteFooter() {
           </Link>
           <Link href="/referanslar" className="hover:text-emerald-700 transition-colors">
             Referanslar
+          </Link>
+          <Link href="/iletisim" className="hover:text-emerald-700 transition-colors">
+            İletişim
           </Link>
           <Link href="/privacy" className="hover:text-emerald-700 transition-colors">
             Gizlilik Politikası
