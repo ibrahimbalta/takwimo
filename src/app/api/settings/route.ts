@@ -30,6 +30,14 @@ export async function GET() {
 
 const updateSettingsSchema = z.object({
   name: z.string().min(2).optional(),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(3, "Randevu linki en az 3 karakter olmalıdır.")
+    .max(60, "Randevu linki en fazla 60 karakter olabilir.")
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Randevu linki sadece küçük harf, rakam ve tire (-) içerebilir.")
+    .optional(),
   sector: z.string().max(80).nullable().optional(),
   staffTitle: z.string().min(2).max(40).optional(),
   phone: z.string().max(40).nullable().optional(),
@@ -52,7 +60,20 @@ export async function PATCH(req: NextRequest) {
     const session = await requireRole(["OWNER", "ADMIN"]);
     const parsed = updateSettingsSchema.safeParse(await req.json());
     if (!parsed.success) {
-      throw new ApiError(400, "Geçersiz ayar verisi.");
+      throw new ApiError(400, parsed.error.issues[0]?.message ?? "Geçersiz ayar verisi.");
+    }
+
+    if (parsed.data.slug) {
+      const existingSlug = await prisma.tenant.findFirst({
+        where: {
+          slug: parsed.data.slug,
+          NOT: { id: session.tenantId },
+        },
+        select: { id: true },
+      });
+      if (existingSlug) {
+        throw new ApiError(409, "Bu randevu linki başka bir işletme tarafından kullanılıyor.");
+      }
     }
 
     const updated = await prisma.tenant.update({

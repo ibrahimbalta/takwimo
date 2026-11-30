@@ -12,6 +12,7 @@ import { COMMON_TIMEZONES } from "@/lib/timezone";
 interface SettingsData {
   tenant: {
     name: string;
+    slug: string;
     sector: string | null;
     staffTitle: string;
     phone: string | null;
@@ -46,9 +47,23 @@ const SECTOR_OPTIONS = [
   "Diğer Hizmet İşletmesi",
 ];
 
+function normalizeSlugInput(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/ğ/g, "g")
+    .replace(/ü/g, "u")
+    .replace(/ş/g, "s")
+    .replace(/ı/g, "i")
+    .replace(/ö/g, "o")
+    .replace(/ç/g, "c")
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 export default function SettingsPage() {
   const [data, setData] = useState<SettingsData | null>(null);
   const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
   const [sector, setSector] = useState("");
   const [staffTitle, setStaffTitle] = useState("Ekip Üyesi");
   const [phone, setPhone] = useState("");
@@ -86,6 +101,7 @@ export default function SettingsPage() {
       const d = (await res.json()) as SettingsData;
       setData(d);
       setName(d.tenant.name);
+      setSlug(d.tenant.slug ?? "");
       setSector(d.tenant.sector ?? "");
       setStaffTitle(d.tenant.staffTitle || "Ekip Üyesi");
       setPhone(d.tenant.phone ?? "");
@@ -117,6 +133,7 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
+          slug: normalizeSlugInput(slug) || undefined,
           sector: sector.trim() || null,
           staffTitle: staffTitle.trim() || "Ekip Üyesi",
           phone: phone.trim() || null,
@@ -210,6 +227,31 @@ export default function SettingsPage() {
           <div className="flex items-center gap-2">
             <Building2 className="w-5 h-5 text-emerald-600" />
             <h2 className="font-semibold text-slate-900">İşletme Profili & Çalışma Saatleri</h2>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Online Randevu Linki (Slug)
+            </label>
+            <div className="flex items-center rounded-xl border border-slate-200 overflow-hidden bg-slate-50 focus-within:ring-2 focus-within:ring-emerald-500/20 focus-within:border-emerald-500">
+              <span className="px-3 py-2 text-xs font-mono text-slate-500 border-r border-slate-200 select-none">
+                /r/
+              </span>
+              <input
+                type="text"
+                required
+                minLength={3}
+                maxLength={60}
+                value={slug}
+                onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+                onBlur={() => setSlug((prev) => normalizeSlugInput(prev))}
+                placeholder="isletme-adiniz"
+                className="w-full px-3 py-2 text-sm font-mono bg-white focus:outline-none"
+              />
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              WhatsApp ve online randevu mesajlarında müşterilere bu link gönderilir. Sadece küçük harf, rakam ve tire (-) kullanın.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -218,7 +218,7 @@ export async function maybeReplyWithAiReceptionist(params: {
       memberships: {
         where: { isActive: true },
         include: { user: { select: { name: true } } },
-        take: 5,
+        take: 25,
       },
     },
   });
@@ -244,30 +244,53 @@ export async function maybeReplyWithAiReceptionist(params: {
       (tenant.whatsappMenuImageData ? `${baseAppUrl}/api/public/menu-image/${tenant.slug}` : null)
     : null;
 
-  // Calculate tomorrow's sample free slots for primary specialist
+  // Pre-match service to use its real duration when checking team availability
+  const preMatchedService = findMatchingServiceForQuery(params.inboundText, tenant.services);
+  const slotDurationMinutes = preMatchedService?.durationMinutes ?? 30;
+
+  // Calculate tomorrow's sample free slots across ALL active team members
+  // (a slot is available if at least one active team member is free)
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const dateStr = tomorrow.toISOString().slice(0, 10);
   const freeSlots: string[] = [];
-  const primaryMember = tenant.memberships[0];
 
-  if (primaryMember) {
+  if (tenant.memberships.length > 0) {
     try {
       const dayStart = new Date(`${dateStr}T${tenant.workStartHour}:00+03:00`);
       const dayEnd = new Date(`${dateStr}T${tenant.workEndHour}:00+03:00`);
-      const busy = await getMemberBusyIntervals({
-        tenantId: tenant.id,
-        membershipId: primaryMember.id,
-        dayStart,
-        dayEnd,
-      });
 
-      const candidateHours = ["10:00", "11:30", "14:00", "15:30", "16:30"];
-      for (const hhmm of candidateHours) {
-        if (hhmm < tenant.workStartHour || hhmm >= tenant.workEndHour) continue;
-        const slotStart = new Date(`${dateStr}T${hhmm}:00+03:00`);
-        const slotEnd = new Date(slotStart.getTime() + 30 * 60_000);
-        const overlaps = busy.some((b) => b.start < slotEnd && b.end > slotStart);
-        if (!overlaps) freeSlots.push(hhmm);
+      const memberBusyLists = await Promise.all(
+        tenant.memberships.map(async (member) => {
+          try {
+            return await getMemberBusyIntervals({
+              tenantId: tenant.id,
+              membershipId: member.id,
+              dayStart,
+              dayEnd,
+            });
+          } catch {
+            return null;
+          }
+        })
+      );
+
+      const validBusyLists = memberBusyLists.filter(
+        (list): list is NonNullable<typeof list> => list !== null
+      );
+
+      if (validBusyLists.length > 0) {
+        const candidateHours = ["10:00", "11:30", "14:00", "15:30", "16:30"];
+        for (const hhmm of candidateHours) {
+          if (hhmm < tenant.workStartHour || hhmm >= tenant.workEndHour) continue;
+          const slotStart = new Date(`${dateStr}T${hhmm}:00+03:00`);
+          const slotEnd = new Date(slotStart.getTime() + slotDurationMinutes * 60_000);
+          if (slotEnd > dayEnd) continue;
+
+          const hasFreeMember = validBusyLists.some(
+            (busy) => !busy.some((b) => b.start < slotEnd && b.end > slotStart)
+          );
+          if (hasFreeMember) freeSlots.push(hhmm);
+        }
       }
     } catch {
       // Ignore calendar check failure in AI helper
@@ -333,7 +356,7 @@ export async function maybeReplyWithAiReceptionist(params: {
   const matchedService =
     (matchedServiceIdFromAi
       ? tenant.services.find((s) => s.id === matchedServiceIdFromAi) ?? null
-      : null) ?? findMatchingServiceForQuery(params.inboundText, tenant.services);
+      : null) ?? preMatchedService;
 
   const generalCatalogRequested = !matchedService && isGeneralCatalogQuery(params.inboundText);
 
