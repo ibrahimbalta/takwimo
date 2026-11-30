@@ -12,12 +12,13 @@ export async function GET() {
   try {
     const session = await requireAuth();
     const isAdmin = session.role === "OWNER" || session.role === "ADMIN";
-    const [memberships, invitations] = await Promise.all([
+    const [memberships, invitations, branches] = await Promise.all([
       prisma.membership.findMany({
         where: { tenantId: session.tenantId, ...(isAdmin ? {} : { isActive: true }) },
         include: {
           user: { select: { id: true, name: true, email: true } },
           googleCalendar: { select: { googleEmail: true, mode: true, status: true } },
+          branch: { select: { id: true, name: true } },
         },
         orderBy: { createdAt: "asc" },
       }),
@@ -28,9 +29,14 @@ export async function GET() {
             orderBy: { createdAt: "desc" },
           })
         : Promise.resolve([]),
+      prisma.branch.findMany({
+        where: { tenantId: session.tenantId },
+        select: { id: true, name: true },
+        orderBy: { createdAt: "asc" },
+      }),
     ]);
 
-    return NextResponse.json({ memberships, invitations });
+    return NextResponse.json({ memberships, invitations, branches });
   } catch (err) {
     return handleApiError(err);
   }

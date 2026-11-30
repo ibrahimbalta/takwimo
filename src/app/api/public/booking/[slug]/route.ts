@@ -53,12 +53,17 @@ export async function GET(
         where: { isActive: true },
         orderBy: { createdAt: "asc" },
       },
+      branches: {
+        select: { id: true, name: true, address: true },
+        orderBy: { createdAt: "asc" },
+      },
       memberships: {
         where: { isActive: true },
         select: {
           id: true,
           role: true,
           colorHex: true,
+          branchId: true,
           user: { select: { name: true } },
         },
         orderBy: { createdAt: "asc" },
@@ -119,10 +124,12 @@ export async function GET(
       workEndHour: tenant.workEndHour,
     },
     services: tenant.services,
+    branches: tenant.branches,
     members: tenant.memberships.map((m) => ({
       id: m.id,
       name: m.user.name,
       colorHex: m.colorHex,
+      branchId: m.branchId,
     })),
     ...(slots ? { slots } : {}),
   });
@@ -131,6 +138,7 @@ export async function GET(
 const publicBookSchema = z.object({
   serviceId: z.string().optional(),
   customTitle: z.string().max(120).optional(),
+  branchId: z.string().nullable().optional(),
   membershipId: z.string().min(1),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   time: z.string().regex(/^\d{2}:\d{2}$/),
@@ -297,6 +305,7 @@ export async function POST(
         tenantId: tenant.id,
         contactId: contact.id,
         assignedMembershipId: member.id,
+        branchId: parsed.data.branchId ?? member.branchId ?? null,
         conversationId: conversation.id,
         serviceId: service?.id ?? null,
         title,

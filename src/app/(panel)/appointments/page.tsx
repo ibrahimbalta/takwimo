@@ -14,15 +14,23 @@ interface AppointmentRow {
   endAt: string;
   status: string;
   isDemo: boolean;
+  branch?: { id: string; name: string } | null;
   contact: { name: string; phoneE164: string };
   assignedMembership: { user: { name: string } };
 }
 
+interface BranchOption {
+  id: string;
+  name: string;
+}
+
 export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState<AppointmentRow[]>([]);
+  const [branches, setBranches] = useState<BranchOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [branchFilter, setBranchFilter] = useState("ALL");
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingCancel, setPendingCancel] = useState<AppointmentRow | null>(null);
@@ -31,7 +39,9 @@ export default function AppointmentsPage() {
   const load = useCallback(async () => {
     setLoadError(null);
     try {
-      const res = await fetch(`/api/appointments?status=${statusFilter}`);
+      const res = await fetch(
+        `/api/appointments?status=${statusFilter}&branchId=${branchFilter}`
+      );
       if (!res.ok) {
         const j = await res.json().catch(() => null);
         setLoadError(j?.error ?? "Randevular yüklenemedi.");
@@ -39,12 +49,13 @@ export default function AppointmentsPage() {
       }
       const data = await res.json();
       setAppointments(data.appointments ?? []);
+      setBranches(data.branches ?? []);
     } catch {
       setLoadError("Sunucuya bağlanılamadı.");
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, branchFilter]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -123,19 +134,36 @@ export default function AppointmentsPage() {
             Onay, iptal ve erteleme işlemleri Google Calendar ve WhatsApp bildirimleriyle senkronize çalışır.
           </p>
         </div>
-        <select
-          aria-label="Randevu durum filtresi"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 shrink-0 shadow-2xs"
-        >
-          <option value="ALL">Tüm Durumlar</option>
-          <option value="CONFIRMED">Onaylandı</option>
-          <option value="PENDING">Bekliyor</option>
-          <option value="RESCHEDULED">Ertelendi</option>
-          <option value="COMPLETED">Tamamlandı</option>
-          <option value="CANCELLED">İptal Edildi</option>
-        </select>
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {branches.length > 0 && (
+            <select
+              aria-label="Şube filtresi"
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 shrink-0 shadow-2xs"
+            >
+              <option value="ALL">Tüm Şubeler</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <select
+            aria-label="Randevu durum filtresi"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 shrink-0 shadow-2xs"
+          >
+            <option value="ALL">Tüm Durumlar</option>
+            <option value="CONFIRMED">Onaylandı</option>
+            <option value="PENDING">Bekliyor</option>
+            <option value="RESCHEDULED">Ertelendi</option>
+            <option value="COMPLETED">Tamamlandı</option>
+            <option value="CANCELLED">İptal Edildi</option>
+          </select>
+        </div>
       </div>
 
       <PageGuideBanner
@@ -164,6 +192,11 @@ export default function AppointmentsPage() {
                   <span className="font-bold text-slate-900 text-sm truncate">{appt.title}</span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <StatusBadge status={appt.status} domain="appointment" />
+                    {appt.branch && (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                        {appt.branch.name}
+                      </span>
+                    )}
                     {appt.isDemo && (
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                         DEMO

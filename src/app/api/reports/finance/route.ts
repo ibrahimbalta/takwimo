@@ -6,6 +6,8 @@ export async function GET(req: NextRequest) {
   try {
     const session = await requireRole(["OWNER", "ADMIN"]);
     const range = req.nextUrl.searchParams.get("range") ?? "month";
+    const branchId = req.nextUrl.searchParams.get("branchId");
+    const activeBranchId = branchId && branchId !== "ALL" ? branchId : null;
 
     const now = new Date();
     const since =
@@ -17,12 +19,20 @@ export async function GET(req: NextRequest) {
         ? new Date(0)
         : new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const [appointments, packages, members] = await Promise.all([
+    const [appointments, packages, members, branches] = await Promise.all([
       prisma.appointment.findMany({
         where: {
           tenantId: session.tenantId,
           startAt: { gte: since },
           status: { in: ["CONFIRMED", "COMPLETED", "RESCHEDULED"] },
+          ...(activeBranchId
+            ? {
+                OR: [
+                  { branchId: activeBranchId },
+                  { branchId: null, assignedMembership: { branchId: activeBranchId } },
+                ],
+              }
+            : {}),
         },
         select: {
           id: true,
@@ -42,13 +52,22 @@ export async function GET(req: NextRequest) {
         select: { id: true, name: true, priceTry: true, createdAt: true },
       }),
       prisma.membership.findMany({
-        where: { tenantId: session.tenantId, isActive: true },
+        where: {
+          tenantId: session.tenantId,
+          isActive: true,
+          ...(activeBranchId ? { branchId: activeBranchId } : {}),
+        },
         select: {
           id: true,
           role: true,
           commissionPct: true,
           user: { select: { name: true, email: true } },
         },
+      }),
+      prisma.branch.findMany({
+        where: { tenantId: session.tenantId },
+        select: { id: true, name: true },
+        orderBy: { createdAt: "asc" },
       }),
     ]);
 
@@ -82,6 +101,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       range,
+      branches,
       summary: {
         completedRevenueTry,
         expectedRevenueTry,

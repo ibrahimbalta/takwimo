@@ -1,19 +1,27 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { UserPlus, Calendar, Shield, CheckCircle2, Copy, Check } from "lucide-react";
+import { UserPlus, Calendar, Shield, CheckCircle2, Copy, Check, Building2 } from "lucide-react";
 import { Button, Input, Select, LoadingSkeleton, ErrorState, ToastBanner } from "@/components/ui";
+
+interface BranchOption {
+  id: string;
+  name: string;
+}
 
 interface MemberRow {
   id: string;
   role: string;
   isActive: boolean;
+  branchId: string | null;
+  branch: { id: string; name: string } | null;
   user: { id: string; name: string; email: string };
   googleCalendar: { googleEmail: string; mode: string; status: string } | null;
 }
 
 export default function TeamPage() {
   const [memberships, setMemberships] = useState<MemberRow[]>([]);
+  const [branches, setBranches] = useState<BranchOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -34,6 +42,7 @@ export default function TeamPage() {
       }
       const data = await res.json();
       setMemberships(data.memberships ?? []);
+      setBranches(data.branches ?? []);
     } catch {
       setLoadError("Sunucuya bağlanılamadı.");
     } finally {
@@ -84,6 +93,26 @@ export default function TeamPage() {
     if (res.ok) {
       setFeedback({ type: "ok", text: "Personel prim oranı güncellendi." });
       await load();
+    }
+  }
+
+  async function handleBranchChange(id: string, branchId: string) {
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/team/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ branchId: branchId || null }),
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => null);
+        setFeedback({ type: "err", text: j?.error ?? "Şube güncellenemedi." });
+        return;
+      }
+      setFeedback({ type: "ok", text: "Ekip üyesi şubesi güncellendi." });
+      await load();
+    } catch {
+      setFeedback({ type: "err", text: "Bağlantı hatası oluştu." });
     }
   }
 
@@ -220,6 +249,25 @@ export default function TeamPage() {
                     className="w-16 px-2 py-1 rounded-lg border border-slate-200 text-xs text-center"
                   />
                 </div>
+
+                {branches.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                    <Select
+                      aria-label={`${m.user.name} şubesi`}
+                      value={m.branchId ?? ""}
+                      onChange={(e) => handleBranchChange(m.id, e.target.value)}
+                      className="py-1 text-xs"
+                    >
+                      <option value="">Tüm Şubeler / Merkez</option>
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                )}
 
                 <div className="flex items-center gap-1.5">
                   <Shield className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />

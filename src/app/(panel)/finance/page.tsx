@@ -46,6 +46,7 @@ interface FinanceData {
     startAt: string;
     contact: { name: string };
   }>;
+  branches?: Array<{ id: string; name: string }>;
 }
 
 interface PackageRow {
@@ -70,15 +71,19 @@ export default function FinanceAndPackagesPage() {
   const [locale, setLocale] = useState<Locale>("tr");
   const isEn = locale === "en";
   const [range, setRange] = useState<"today" | "7d" | "month" | "all">("month");
+  const [branchFilter, setBranchFilter] = useState("ALL");
 
   useEffect(() => {
-    setLocale(getClientLocale());
+    const timer = setTimeout(() => setLocale(getClientLocale()), 0);
     function onLocale(e: Event) {
       const next = (e as CustomEvent<Locale>).detail;
       if (next === "tr" || next === "en") setLocale(next);
     }
     window.addEventListener("takvimo-locale-change", onLocale);
-    return () => window.removeEventListener("takvimo-locale-change", onLocale);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("takvimo-locale-change", onLocale);
+    };
   }, []);
   const [finance, setFinance] = useState<FinanceData | null>(null);
   const [packages, setPackages] = useState<PackageRow[]>([]);
@@ -96,7 +101,7 @@ export default function FinanceAndPackagesPage() {
     setLoading(true);
     try {
       const [finRes, pkgRes, custRes] = await Promise.all([
-        fetch(`/api/reports/finance?range=${range}`),
+        fetch(`/api/reports/finance?range=${range}&branchId=${branchFilter}`),
         fetch("/api/packages"),
         fetch("/api/customers?pageSize=50"),
       ]);
@@ -114,10 +119,13 @@ export default function FinanceAndPackagesPage() {
     } finally {
       setLoading(false);
     }
-  }, [range, pkgContactId]);
+  }, [range, branchFilter, pkgContactId]);
 
   useEffect(() => {
-    load();
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [load]);
 
   async function handleCreatePackage(e: React.FormEvent) {
@@ -170,24 +178,41 @@ export default function FinanceAndPackagesPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200 self-start">
-          {[
-            { id: "today", label: isEn ? "Today" : "Bugün" },
-            { id: "7d", label: isEn ? "7 Days" : "7 Gün" },
-            { id: "month", label: isEn ? "This Month" : "Bu Ay" },
-            { id: "all", label: isEn ? "All" : "Tümü" },
-          ].map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => setRange(r.id as typeof range)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                range === r.id ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-              }`}
+        <div className="flex items-center gap-2 flex-wrap self-start">
+          {finance?.branches && finance.branches.length > 0 && (
+            <select
+              aria-label="Şube filtresi"
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
             >
-              {r.label}
-            </button>
-          ))}
+              <option value="ALL">{isEn ? "All Branches" : "Tüm Şubeler"}</option>
+              {finance.branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200">
+            {[
+              { id: "today", label: isEn ? "Today" : "Bugün" },
+              { id: "7d", label: isEn ? "7 Days" : "7 Gün" },
+              { id: "month", label: isEn ? "This Month" : "Bu Ay" },
+              { id: "all", label: isEn ? "All" : "Tümü" },
+            ].map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setRange(r.id as typeof range)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  range === r.id ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

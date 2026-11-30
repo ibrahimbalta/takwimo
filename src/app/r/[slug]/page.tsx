@@ -31,6 +31,13 @@ interface PublicMember {
   id: string;
   name: string;
   colorHex: string;
+  branchId?: string | null;
+}
+
+interface PublicBranch {
+  id: string;
+  name: string;
+  address: string | null;
 }
 
 interface BookingPageData {
@@ -42,6 +49,7 @@ interface BookingPageData {
     workEndHour: string;
   };
   services: PublicService[];
+  branches?: PublicBranch[];
   members: PublicMember[];
 }
 
@@ -52,18 +60,22 @@ export default function PublicOnlineBookingPage() {
   const tb = DICT[locale].booking;
 
   useEffect(() => {
-    setLocale(getClientLocale());
+    const timer = setTimeout(() => setLocale(getClientLocale()), 0);
     function onLocale(e: Event) {
       const next = (e as CustomEvent<Locale>).detail;
       if (next === "tr" || next === "en") setLocale(next);
     }
     window.addEventListener("takvimo-locale-change", onLocale);
-    return () => window.removeEventListener("takvimo-locale-change", onLocale);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("takvimo-locale-change", onLocale);
+    };
   }, []);
 
   const [data, setData] = useState<BookingPageData | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [selectedService, setSelectedService] = useState<PublicService | null>(null);
+  const [selectedBranchId, setSelectedBranchId] = useState<string>("");
   const [selectedMemberId, setSelectedMemberId] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string>(() =>
     new Date().toISOString().slice(0, 10)
@@ -98,7 +110,16 @@ export default function PublicOnlineBookingPage() {
         if (!active) return;
         setData(json);
         if (json.services[0]) setSelectedService(json.services[0]);
-        if (json.members[0]) setSelectedMemberId(json.members[0].id);
+        if (json.branches && json.branches.length > 0) {
+          setSelectedBranchId(json.branches[0].id);
+          const branchMembers = json.members.filter(
+            (m) => m.branchId === json.branches![0].id || !m.branchId
+          );
+          if (branchMembers[0]) setSelectedMemberId(branchMembers[0].id);
+          else if (json.members[0]) setSelectedMemberId(json.members[0].id);
+        } else if (json.members[0]) {
+          setSelectedMemberId(json.members[0].id);
+        }
       })
       .catch(() => {
         if (active) setNotFound(true);
@@ -146,6 +167,7 @@ export default function PublicOnlineBookingPage() {
         body: JSON.stringify({
           serviceId: selectedService?.id,
           customTitle: selectedService?.name ?? "Online Randevu",
+          branchId: selectedBranchId || undefined,
           membershipId: selectedMemberId,
           date: selectedDate,
           time: selectedTime,
@@ -329,6 +351,44 @@ export default function PublicOnlineBookingPage() {
           {/* 2. Specialist + Date + Live Slots */}
           <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
             <h2 className="text-sm font-bold text-slate-900">2. Uzman, Tarih & Saat Seçin</h2>
+            {data.branches && data.branches.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Şube</label>
+                <div className="flex flex-wrap gap-2">
+                  {data.branches.map((b) => {
+                    const active = selectedBranchId === b.id;
+                    return (
+                      <button
+                        type="button"
+                        key={b.id}
+                        onClick={() => {
+                          setSelectedBranchId(b.id);
+                          const matching = data.members.filter(
+                            (m) => m.branchId === b.id || !m.branchId
+                          );
+                          const pool = matching.length > 0 ? matching : data.members;
+                          if (pool[0] && !pool.some((m) => m.id === selectedMemberId)) {
+                            setSelectedMemberId(pool[0].id);
+                          }
+                        }}
+                        className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-all text-left ${
+                          active
+                            ? "border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500/15"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300"
+                        }`}
+                      >
+                        <span>{b.name}</span>
+                        {b.address && (
+                          <span className="block text-[10px] font-normal text-slate-500">
+                            {b.address}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Uzman</label>
@@ -337,11 +397,19 @@ export default function PublicOnlineBookingPage() {
                   onChange={(e) => setSelectedMemberId(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
                 >
-                  {data.members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
+                  {(() => {
+                    const matching = selectedBranchId
+                      ? data.members.filter(
+                          (m) => m.branchId === selectedBranchId || !m.branchId
+                        )
+                      : data.members;
+                    const list = matching.length > 0 ? matching : data.members;
+                    return list.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ));
+                  })()}
                 </select>
               </div>
               <div>

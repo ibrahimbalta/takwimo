@@ -177,6 +177,8 @@ export default function CalendarPage() {
   const [appointments, setAppointments] = useState<AppointmentItem[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [services, setServices] = useState<ServiceOption[]>([]);
+  const [branches, setBranches] = useState<Array<{ id: string; name: string }>>([]);
+  const [selectedBranch, setSelectedBranch] = useState<string>("ALL");
   const [userRole, setUserRole] = useState<string>("OWNER");
   const [currentMembershipId, setCurrentMembershipId] = useState<string>("");
   const [workHours, setWorkHours] = useState({ start: "09:00", end: "18:00" });
@@ -279,6 +281,7 @@ export default function CalendarPage() {
         const qs = new URLSearchParams({
           membershipId: selectedMember,
           serviceId: selectedService,
+          branchId: selectedBranch,
           from: dateRange.from,
           to: dateRange.to,
         });
@@ -293,6 +296,7 @@ export default function CalendarPage() {
         }
         const aData = await res.json();
         setAppointments(aData.appointments ?? []);
+        if (aData.branches) setBranches(aData.branches);
         if (aData.role) setUserRole(aData.role);
         if (aData.currentMembershipId) {
           setCurrentMembershipId(aData.currentMembershipId);
@@ -307,7 +311,7 @@ export default function CalendarPage() {
         setLoading(false);
       }
     },
-    [selectedMember, selectedService, statusFilter, dateRange.from, dateRange.to]
+    [selectedMember, selectedService, selectedBranch, statusFilter, dateRange.from, dateRange.to]
   );
 
   useEffect(() => {
@@ -751,6 +755,22 @@ export default function CalendarPage() {
               {members.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.user.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {branches.length > 0 && (
+            <select
+              aria-label="Şube filtresi"
+              value={selectedBranch}
+              onChange={(e) => setSelectedBranch(e.target.value)}
+              className="w-full md:w-auto px-2.5 py-2 md:py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 md:max-w-[155px]"
+            >
+              <option value="ALL">Tüm Şubeler</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
                 </option>
               ))}
             </select>

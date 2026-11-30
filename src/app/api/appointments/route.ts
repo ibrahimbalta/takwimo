@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
     const status = req.nextUrl.searchParams.get("status");
     const membershipId = req.nextUrl.searchParams.get("membershipId");
     const serviceId = req.nextUrl.searchParams.get("serviceId");
+    const branchId = req.nextUrl.searchParams.get("branchId");
     const from = req.nextUrl.searchParams.get("from");
     const to = req.nextUrl.searchParams.get("to");
 
@@ -34,13 +35,21 @@ export async function GET(req: NextRequest) {
         ? membershipId
         : undefined;
 
-    const [appointments, tenant] = await Promise.all([
+    const [appointments, tenant, branches] = await Promise.all([
       prisma.appointment.findMany({
         where: {
           tenantId: session.tenantId,
           ...(status && status !== "ALL" ? { status } : {}),
           ...(effectiveMembershipFilter ? { assignedMembershipId: effectiveMembershipFilter } : {}),
           ...(serviceId && serviceId !== "ALL" ? { serviceId } : {}),
+          ...(branchId && branchId !== "ALL"
+            ? {
+                OR: [
+                  { branchId },
+                  { branchId: null, assignedMembership: { branchId } },
+                ],
+              }
+            : {}),
           ...(from || to
             ? {
                 startAt: {
@@ -52,6 +61,7 @@ export async function GET(req: NextRequest) {
         },
         include: {
           contact: true,
+          branch: { select: { id: true, name: true } },
           assignedMembership: { include: { user: { select: { name: true, email: true } } } },
           service: {
             select: {
@@ -69,10 +79,16 @@ export async function GET(req: NextRequest) {
         where: { id: session.tenantId },
         select: { workStartHour: true, workEndHour: true },
       }),
+      prisma.branch.findMany({
+        where: { tenantId: session.tenantId },
+        select: { id: true, name: true },
+        orderBy: { createdAt: "asc" },
+      }),
     ]);
 
     return NextResponse.json({
       appointments,
+      branches,
       role: session.role,
       currentMembershipId: session.membershipId,
       workHours: {
@@ -89,6 +105,7 @@ const createAppointmentSchema = z.object({
   contactName: z.string().min(2, "Müşteri adı zorunludur."),
   contactPhoneE164: z.string().min(8, "Geçerli bir telefon numarası girin."),
   assignedMembershipId: z.string().min(1, "Ekip üyesi seçilmelidir."),
+  branchId: z.string().nullable().optional(),
   serviceId: z.string().nullable().optional(),
   conversationId: z.string().optional(),
   title: z.string().min(2, "Randevu başlığı zorunludur."),
@@ -211,6 +228,7 @@ export async function POST(req: NextRequest) {
           tenantId: session.tenantId,
           contactId: contact.id,
           assignedMembershipId: member.id,
+          branchId: parsed.data.branchId ?? member.branchId ?? null,
           serviceId: service?.id ?? null,
           priceTry: service?.priceTry ?? 0,
           conversationId: parsed.data.conversationId ?? null,
