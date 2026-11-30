@@ -418,8 +418,17 @@ export default function InboxPage() {
       if (!res.ok) {
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
         if (type === "TEXT") setReplyText(text);
-        setFeedback({ type: "err", text: data.error ?? "Mesaj gönderilemedi." });
+        setFeedback({
+          type: "err",
+          text: data.error ?? data.dispatch?.errorMessage ?? "Mesaj gönderilemedi.",
+        });
         return;
+      }
+      if (data.dispatch && data.dispatch.ok === false) {
+        setFeedback({
+          type: "err",
+          text: `WhatsApp gönderim hatası: ${data.dispatch.errorMessage ?? "Bilinmeyen Meta API hatası"}`,
+        });
       }
       await Promise.all([
         loadMessages(selectedId, { silent: true }),

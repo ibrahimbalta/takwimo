@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { ShieldCheck, Save, UserX, FileText, Building2 } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ShieldCheck, Save, UserX, FileText, Building2, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { formatDateTR, formatTimeTR } from "@/lib/utils";
 import { HelpBubble } from "@/components/HelpBubble";
 import { CustomScroll } from "@/components/CustomScroll";
@@ -60,7 +60,25 @@ export default function SettingsPage() {
   const [timezone, setTimezone] = useState("Europe/Istanbul");
   const [retentionDays, setRetentionDays] = useState(365);
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showFeedback = useCallback((type: "success" | "error", message: string) => {
+    setFeedback({ type, message });
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = setTimeout(() => {
+      setFeedback(null);
+    }, 4500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
+  }, []);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/settings");
@@ -91,28 +109,40 @@ export default function SettingsPage() {
   async function saveSettings(e: React.FormEvent) {
     e.preventDefault();
     setFeedback(null);
+    setJustSaved(false);
     setSaving(true);
-    const res = await fetch("/api/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        sector: sector.trim() || null,
-        staffTitle: staffTitle.trim() || "Ekip Üyesi",
-        phone: phone.trim() || null,
-        address: address.trim() || null,
-        website: website.trim() || null,
-        description: description.trim() || null,
-        workStartHour,
-        workEndHour,
-        timezone,
-        dataRetentionDays: Number(retentionDays),
-      }),
-    });
-    setSaving(false);
-    if (res.ok) {
-      setFeedback("İşletme profili ve KVKK ayarları kaydedildi.");
-      await load();
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          sector: sector.trim() || null,
+          staffTitle: staffTitle.trim() || "Ekip Üyesi",
+          phone: phone.trim() || null,
+          address: address.trim() || null,
+          website: website.trim() || null,
+          description: description.trim() || null,
+          workStartHour,
+          workEndHour,
+          timezone,
+          dataRetentionDays: Number(retentionDays),
+        }),
+      });
+      if (res.ok) {
+        setJustSaved(true);
+        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+        savedTimerRef.current = setTimeout(() => setJustSaved(false), 3000);
+        showFeedback("success", "İşletme bilgileri ve KVKK ayarları başarıyla kaydedildi.");
+        await load();
+      } else {
+        const json = await res.json().catch(() => null);
+        showFeedback("error", json?.error ?? "Ayarlar kaydedilemedi. Lütfen tekrar deneyin.");
+      }
+    } catch {
+      showFeedback("error", "Bağlantı hatası nedeniyle ayarlar kaydedilemedi.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -129,11 +159,11 @@ export default function SettingsPage() {
         body: JSON.stringify({ contactId }),
       });
       if (res.ok) {
-        setFeedback("Müşteri kişisel verileri KVKK kapsamında anonimleştirildi.");
+        showFeedback("success", "Müşteri kişisel verileri KVKK kapsamında anonimleştirildi.");
         await load();
       } else {
         const json = await res.json().catch(() => null);
-        setFeedback(json?.error ?? "Anonimleştirme işlemi tamamlanamadı.");
+        showFeedback("error", json?.error ?? "Anonimleştirme işlemi tamamlanamadı.");
       }
     } finally {
       setAnonymizing(false);
@@ -154,8 +184,21 @@ export default function SettingsPage() {
       </div>
 
       {feedback && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
-          {feedback}
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-5 right-5 z-50 max-w-sm flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold transition-all ${
+            feedback.type === "success"
+              ? "bg-emerald-900 border-emerald-700 text-white"
+              : "bg-rose-900 border-rose-700 text-white"
+          }`}
+        >
+          {feedback.type === "success" ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-rose-300 shrink-0" />
+          )}
+          <span>{feedback.message}</span>
         </div>
       )}
 
@@ -320,14 +363,43 @@ export default function SettingsPage() {
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold disabled:opacity-60"
-          >
-            <Save className="w-4 h-4" />
-            {saving ? "Kaydediliyor..." : "İşletme Bilgilerini Kaydet"}
-          </button>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="submit"
+              disabled={saving}
+              className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-white text-sm font-semibold transition-colors disabled:opacity-60 ${
+                justSaved
+                  ? "bg-emerald-600 hover:bg-emerald-700"
+                  : "bg-emerald-700 hover:bg-emerald-800"
+              }`}
+            >
+              {saving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : justSaved ? (
+                <CheckCircle2 className="w-4 h-4" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              {saving
+                ? "Kaydediliyor..."
+                : justSaved
+                  ? "Kaydedildi"
+                  : "İşletme Bilgilerini Kaydet"}
+            </button>
+
+            {justSaved && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Değişiklikler kaydedildi
+              </span>
+            )}
+            {feedback?.type === "error" && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg">
+                <AlertCircle className="w-3.5 h-3.5" />
+                {feedback.message}
+              </span>
+            )}
+          </div>
         </form>
 
         {/* KVKK Anonymization */}

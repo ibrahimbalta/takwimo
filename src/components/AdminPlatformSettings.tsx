@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Save,
   Copy,
@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   AlertTriangle,
   CheckCircle2,
+  Loader2,
 } from "lucide-react";
 
 type ConfigKey =
@@ -98,10 +99,26 @@ export function AdminPlatformSettings({ adminEmail }: { adminEmail: string }) {
   const [form, setForm] = useState<Partial<Record<ConfigKey, string>>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const [runningCron, setRunningCron] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
   const [testEmailTo, setTestEmailTo] = useState(adminEmail);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
+
+  function showFeedbackMsg(type: "ok" | "err", text: string) {
+    setFeedback({ type, text });
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = setTimeout(() => setFeedback(null), 4500);
+  }
 
   useEffect(() => {
     let active = true;
@@ -130,6 +147,7 @@ export function AdminPlatformSettings({ adminEmail }: { adminEmail: string }) {
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
+    setJustSaved(false);
     setFeedback(null);
     try {
       const res = await fetch("/api/super-admin/settings", {
@@ -139,9 +157,12 @@ export function AdminPlatformSettings({ adminEmail }: { adminEmail: string }) {
       });
       const json = await res.json();
       if (!res.ok) {
-        setFeedback({ type: "err", text: json.error ?? "Ayarlar kaydedilemedi." });
+        showFeedbackMsg("err", json.error ?? "Ayarlar kaydedilemedi.");
       } else {
-        setFeedback({ type: "ok", text: json.message ?? "Kaydedildi." });
+        setJustSaved(true);
+        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+        savedTimerRef.current = setTimeout(() => setJustSaved(false), 3000);
+        showFeedbackMsg("ok", json.message ?? "Tüm ayarlar başarıyla kaydedildi.");
         // Refresh summary and clear secret inputs
         const fresh = await fetch("/api/super-admin/settings");
         if (fresh.ok) {
@@ -229,28 +250,54 @@ export function AdminPlatformSettings({ adminEmail }: { adminEmail: string }) {
         <button
           type="submit"
           disabled={saving}
-          className="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors disabled:opacity-60"
+          className={`shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-white text-xs font-bold transition-colors disabled:opacity-60 ${
+            justSaved ? "bg-emerald-500 hover:bg-emerald-400" : "bg-emerald-600 hover:bg-emerald-500"
+          }`}
         >
-          <Save className="w-4 h-4" />
-          {saving ? "Kaydediliyor..." : "Tüm Ayarları Kaydet"}
+          {saving ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : justSaved ? (
+            <CheckCircle2 className="w-4 h-4" />
+          ) : (
+            <Save className="w-4 h-4" />
+          )}
+          {saving ? "Kaydediliyor..." : justSaved ? "Kaydedildi" : "Tüm Ayarları Kaydet"}
         </button>
       </div>
 
       {feedback && (
-        <div
-          className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
-            feedback.type === "ok"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-rose-50 border-rose-200 text-rose-700"
-          }`}
-        >
-          {feedback.type === "ok" ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-          ) : (
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-          )}
-          <span>{feedback.text}</span>
-        </div>
+        <>
+          <div
+            className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+              feedback.type === "ok"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-rose-50 border-rose-200 text-rose-700"
+            }`}
+          >
+            {feedback.type === "ok" ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+          <div
+            role="status"
+            aria-live="polite"
+            className={`fixed bottom-5 right-5 z-50 max-w-sm flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold ${
+              feedback.type === "ok"
+                ? "bg-emerald-900 border-emerald-700 text-white"
+                : "bg-rose-900 border-rose-700 text-white"
+            }`}
+          >
+            {feedback.type === "ok" ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+        </>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
