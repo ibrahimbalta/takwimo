@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth, ApiError, handleApiError } from "@/lib/tenant-guard";
 import { recordAuditLog } from "@/lib/audit";
 import { assertContactLimit } from "@/lib/plan-limits";
+import { assertStaffCanAccessContact, staffContactScopeFilter } from "@/lib/crm-access";
 
 const ARCHIVE_TAG = "__ARCHIVED__";
 
@@ -43,13 +44,14 @@ export async function GET(req: NextRequest) {
 
     // Security: STAFF sees contacts linked to their own conversations/appointments or unassigned conversations
     if (session.role === "STAFF") {
-      andFilters.push({
-        OR: [
-          { appointments: { some: { assignedMembershipId: session.membershipId } } },
-          { conversations: { some: { assignedMembershipId: session.membershipId } } },
-          { conversations: { some: { assignedMembershipId: null } } },
-        ],
-      });
+      if (segment === "ARCHIVED") {
+        throw new ApiError(
+          403,
+          "Arşivlenmiş müşteri kayıtlarına erişim yetkiniz bulunmuyor.",
+          "FORBIDDEN"
+        );
+      }
+      andFilters.push(staffContactScopeFilter(session.membershipId));
     } else if (memberId && memberId !== "ALL") {
       andFilters.push({
         OR: [
@@ -158,7 +160,17 @@ export async function GET(req: NextRequest) {
         take: pageSize,
       }),
       prisma.contact.findMany({
-        where: { tenantId: session.tenantId, anonymizedAt: null, NOT: { tags: "" } },
+        where: {
+          tenantId: session.tenantId,
+          anonymizedAt: null,
+          NOT: [
+            { tags: "" },
+            ...(session.role === "STAFF"
+              ? [{ tags: { contains: ARCHIVE_TAG, mode: "insensitive" as const } }]
+              : []),
+          ],
+          ...(session.role === "STAFF" ? staffContactScopeFilter(session.membershipId) : {}),
+        },
         select: { tags: true },
         take: 200,
       }),
@@ -215,18 +227,47 @@ export async function POST(req: NextRequest) {
 
     const phoneE164 = normalizePhone(parsed.data.phoneE164);
 
+    if (
+      session.role === "STAFF" &&
+      parsed.data.assignedMembershipId &&
+      parsed.data.assignedMembershipId !== session.membershipId
+    ) {
+      throw new ApiError(403, "Ekip üyeleri müşteriyi başka bir personele atayamaz.", "FORBIDDEN");
+    }
+
+    const effectiveAssignedMembershipId =
+      session.role === "STAFF"
+        ? session.membershipId
+        : parsed.data.assignedMembershipId || null;
+
     const existingContact = await prisma.contact.findUnique({
       where: { tenantId_phoneE164: { tenantId: session.tenantId, phoneE164 } },
-      select: { id: true },
+      select: { id: true, anonymizedAt: true },
     });
-    if (!existingContact) {
+
+    if (existingContact) {
+      if (session.role === "STAFF") {
+        const canAccess = await assertStaffCanAccessContact(
+          session.tenantId,
+          existingContact.id,
+          session.membershipId
+        );
+        if (!canAccess) {
+          throw new ApiError(
+            409,
+            "Bu telefon numarası başka bir personele atanmış bir müşteride zaten kayıtlı.",
+            "CONTACT_ASSIGNED_TO_OTHER"
+          );
+        }
+      }
+    } else {
       await assertContactLimit(session.tenantId, 1);
     }
 
-    if (parsed.data.assignedMembershipId) {
+    if (effectiveAssignedMembershipId && session.role !== "STAFF") {
       const targetMember = await prisma.membership.findFirst({
         where: {
-          id: parsed.data.assignedMembershipId,
+          id: effectiveAssignedMembershipId,
           tenantId: session.tenantId,
           isActive: true,
         },
@@ -253,7 +294,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (parsed.data.assignedMembershipId) {
+    if (effectiveAssignedMembershipId) {
       const existingConv = await prisma.conversation.findFirst({
         where: { tenantId: session.tenantId, contactId: contact.id },
         select: { id: true },
@@ -261,14 +302,14 @@ export async function POST(req: NextRequest) {
       if (existingConv) {
         await prisma.conversation.update({
           where: { id: existingConv.id },
-          data: { assignedMembershipId: parsed.data.assignedMembershipId },
+          data: { assignedMembershipId: effectiveAssignedMembershipId },
         });
       } else {
         await prisma.conversation.create({
           data: {
             tenantId: session.tenantId,
             contactId: contact.id,
-            assignedMembershipId: parsed.data.assignedMembershipId,
+            assignedMembershipId: effectiveAssignedMembershipId,
             channel: "WHATSAPP",
             status: "OPEN",
           },

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, requireRole, ApiError, handleApiError } from "@/lib/tenant-guard";
 import { recordAuditLog } from "@/lib/audit";
+import { assertStaffCanAccessContact } from "@/lib/crm-access";
 
 const ARCHIVE_TAG = "__ARCHIVED__";
 
@@ -12,28 +13,6 @@ function normalizePhone(raw: string): string {
   if (digits.startsWith("0") && digits.length === 11) return `+9${digits}`;
   if (digits.length === 10 && digits.startsWith("5")) return `+90${digits}`;
   return `+${digits}`;
-}
-
-async function assertStaffCanAccessContact(
-  tenantId: string,
-  contactId: string,
-  membershipId: string
-): Promise<boolean> {
-  const [ownAppt, ownConv] = await Promise.all([
-    prisma.appointment.findFirst({
-      where: { tenantId, contactId, assignedMembershipId: membershipId },
-      select: { id: true },
-    }),
-    prisma.conversation.findFirst({
-      where: {
-        tenantId,
-        contactId,
-        OR: [{ assignedMembershipId: membershipId }, { assignedMembershipId: null }],
-      },
-      select: { id: true },
-    }),
-  ]);
-  return Boolean(ownAppt || ownConv);
 }
 
 export async function GET(
@@ -287,6 +266,14 @@ export async function PATCH(
       throw new ApiError(400, parsed.error.issues[0]?.message ?? "Geçersiz güncelleme.");
     }
 
+    if (session.role === "STAFF" && parsed.data.assignedMembershipId === null) {
+      throw new ApiError(
+        403,
+        "Ekip üyeleri sorumlu personel atamasını kaldıramaz.",
+        "FORBIDDEN"
+      );
+    }
+
     if (parsed.data.assignedMembershipId) {
       if (session.role === "STAFF" && parsed.data.assignedMembershipId !== session.membershipId) {
         throw new ApiError(403, "Ekip üyeleri müşteriyi başka bir personele atayamaz.", "FORBIDDEN");
@@ -308,6 +295,13 @@ export async function PATCH(
     if (parsed.data.phoneE164 !== undefined) {
       normalizedPhone = normalizePhone(parsed.data.phoneE164);
       if (normalizedPhone !== existing.phoneE164) {
+        if (session.role === "STAFF") {
+          throw new ApiError(
+            403,
+            "Telefon numarası değişikliği yalnızca işletme yöneticileri tarafından yapılabilir.",
+            "FORBIDDEN"
+          );
+        }
         const duplicate = await prisma.contact.findFirst({
           where: {
             tenantId: session.tenantId,

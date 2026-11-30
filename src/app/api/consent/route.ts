@@ -6,6 +6,7 @@ import { generateSecureToken } from "@/lib/crypto";
 import { getPlatformConfig } from "@/lib/platform-config";
 import { sendWhatsappMessage } from "@/lib/integrations/whatsapp";
 import { recordAuditLog } from "@/lib/audit";
+import { assertStaffCanAccessContact } from "@/lib/crm-access";
 
 const createConsentSchema = z.object({
   contactId: z.string().min(1),
@@ -30,6 +31,17 @@ export async function POST(req: NextRequest) {
     ]);
 
     if (!contact) throw new ApiError(404, "Müşteri bulunamadı.");
+
+    if (session.role === "STAFF") {
+      const allowed = await assertStaffCanAccessContact(
+        session.tenantId,
+        contact.id,
+        session.membershipId
+      );
+      if (!allowed) {
+        throw new ApiError(403, "Bu müşteriye KVKK onam formu gönderme yetkiniz bulunmuyor.", "FORBIDDEN");
+      }
+    }
 
     const { raw, hash } = generateSecureToken();
     const bodyText = `6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında; ${

@@ -2,12 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, ApiError, handleApiError } from "@/lib/tenant-guard";
+import { assertStaffCanAccessContact, staffContactScopeFilter } from "@/lib/crm-access";
 
 export async function GET() {
   try {
     const session = await requireAuth();
     const entries = await prisma.waitlistEntry.findMany({
-      where: { tenantId: session.tenantId, status: { in: ["WAITING", "NOTIFIED"] } },
+      where: {
+        tenantId: session.tenantId,
+        status: { in: ["WAITING", "NOTIFIED"] },
+        ...(session.role === "STAFF"
+          ? { contact: staffContactScopeFilter(session.membershipId) }
+          : {}),
+      },
       include: {
         contact: { select: { id: true, name: true, phoneE164: true } },
         service: { select: { id: true, name: true, durationMinutes: true } },
@@ -46,6 +53,26 @@ export async function POST(req: NextRequest) {
         ? `+90${digits}`
         : `+${digits}`;
 
+    const existingContact = await prisma.contact.findUnique({
+      where: { tenantId_phoneE164: { tenantId: session.tenantId, phoneE164 } },
+      select: { id: true },
+    });
+
+    if (existingContact && session.role === "STAFF") {
+      const allowed = await assertStaffCanAccessContact(
+        session.tenantId,
+        existingContact.id,
+        session.membershipId
+      );
+      if (!allowed) {
+        throw new ApiError(
+          409,
+          "Bu telefon numarası başka bir personele atanmış bir müşteride kayıtlı.",
+          "CONTACT_ASSIGNED_TO_OTHER"
+        );
+      }
+    }
+
     const contact = await prisma.contact.upsert({
       where: { tenantId_phoneE164: { tenantId: session.tenantId, phoneE164 } },
       update: { name: parsed.data.contactName.trim() },
@@ -56,6 +83,24 @@ export async function POST(req: NextRequest) {
         tags: "Bekleme Listesi",
       },
     });
+
+    if (session.role === "STAFF") {
+      const existingConv = await prisma.conversation.findFirst({
+        where: { tenantId: session.tenantId, contactId: contact.id },
+        select: { id: true },
+      });
+      if (!existingConv) {
+        await prisma.conversation.create({
+          data: {
+            tenantId: session.tenantId,
+            contactId: contact.id,
+            assignedMembershipId: session.membershipId,
+            channel: "WHATSAPP",
+            status: "OPEN",
+          },
+        });
+      }
+    }
 
     const entry = await prisma.waitlistEntry.create({
       data: {

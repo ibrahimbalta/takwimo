@@ -201,8 +201,63 @@ describe("FAZ 2 / Modül C — Premium CRM & Müşteri Yönetimi", () => {
         );
         expect(staffDelRes.status).toBe(403);
       }
+
+      // 3. STAFF cannot access ARCHIVED segment (403)
+      const archivedRes = await customersGET(
+        new NextRequest("http://localhost:3000/api/customers?segment=ARCHIVED")
+      );
+      expect(archivedRes.status).toBe(403);
+
+      // 4. STAFF creating a customer auto-assigns to self & cannot mutate phone afterwards
+      const staffPhone = "+905000007766";
+      let staffCreatedId: string | null = null;
+      try {
+        const staffCreateRes = await customersPOST(
+          new NextRequest("http://localhost:3000/api/customers", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              name: "Staff Otomatik Atama",
+              phoneE164: staffPhone,
+              tags: "İlk Ziyaret",
+            }),
+          })
+        );
+        expect(staffCreateRes.status).toBe(201);
+        const staffCreatedJson = await staffCreateRes.json();
+        staffCreatedId = staffCreatedJson.contact.id;
+
+        const staffDetailRes = await customerDetailGET(
+          new NextRequest(`http://localhost:3000/api/customers/${staffCreatedId}`),
+          { params: Promise.resolve({ id: staffCreatedId! }) }
+        );
+        expect(staffDetailRes.status).toBe(200);
+        const staffDetailJson = await staffDetailRes.json();
+        expect(staffDetailJson.contact.assignedMembership?.id).toBe(staff.id);
+
+        // STAFF cannot change phone number (403)
+        const staffPhoneChangeRes = await customerPATCH(
+          new NextRequest(`http://localhost:3000/api/customers/${staffCreatedId}`, {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ phoneE164: "+905000007799" }),
+          }),
+          { params: Promise.resolve({ id: staffCreatedId! }) }
+        );
+        expect(staffPhoneChangeRes.status).toBe(403);
+      } finally {
+        if (staffCreatedId) {
+          await prisma.conversation.deleteMany({
+            where: { tenantId: staff.tenantId, contactId: staffCreatedId },
+          });
+          await prisma.auditLog.deleteMany({
+            where: { tenantId: staff.tenantId, entityId: staffCreatedId },
+          });
+          await prisma.contact.deleteMany({ where: { id: staffCreatedId } });
+        }
+      }
     }
 
     mockedCookieToken = undefined;
-  }, 15000);
+  }, 30000);
 });

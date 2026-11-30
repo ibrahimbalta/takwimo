@@ -156,7 +156,12 @@ export default function CustomersCrmPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [availableTags, setAvailableTags] = useState<string[]>([]);
   const [members, setMembers] = useState<MemberOption[]>([]);
-  const [userRole, setUserRole] = useState("OWNER");
+  const [userRole, setUserRole] = useState<string | null>(null);
+  const [currentMembershipId, setCurrentMembershipId] = useState<string | null>(null);
+  const [claiming, setClaiming] = useState(false);
+
+  const isManager = userRole === "OWNER" || userRole === "ADMIN";
+  const isStaff = userRole === "STAFF";
 
   // Filters & Debounced Search
   const [searchInput, setSearchInput] = useState("");
@@ -274,6 +279,7 @@ export default function CustomersCrmPage() {
         setTotalPages(Number(json.totalPages ?? 1));
         setAvailableTags(json.availableTags ?? []);
         if (json.role) setUserRole(json.role);
+        if (json.currentMembershipId) setCurrentMembershipId(json.currentMembershipId);
       } catch (err) {
         if ((err as Error)?.name === "AbortError") return;
         setListError("Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edin.");
@@ -396,10 +402,10 @@ export default function CustomersCrmPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: editName.trim(),
-          phoneE164: editPhone.trim(),
+          ...(isManager ? { phoneE164: editPhone.trim() } : {}),
           notes: editNotes,
           tags: editTagList.join(", "),
-          ...(userRole !== "STAFF" ? { assignedMembershipId: editMemberId || null } : {}),
+          ...(isManager ? { assignedMembershipId: editMemberId || null } : {}),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -413,6 +419,30 @@ export default function CustomersCrmPage() {
       setFeedback({ type: "err", text: "Bağlantı hatası: Değişiklikler kaydedilemedi." });
     } finally {
       setSavingDetail(false);
+    }
+  }
+
+  async function handleClaimCustomer() {
+    if (!selectedId || !currentMembershipId) return;
+    setClaiming(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/customers/${selectedId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assignedMembershipId: currentMembershipId }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({ type: "err", text: json.error ?? "Müşteri üzerinize alınamadı." });
+        return;
+      }
+      setFeedback({ type: "ok", text: "Müşteri sorumluluğu üzerinize alındı." });
+      await Promise.all([loadCustomerDetail(selectedId), loadCustomers()]);
+    } catch {
+      setFeedback({ type: "err", text: "Bağlantı hatası: Müşteri üzerinize alınamadı." });
+    } finally {
+      setClaiming(false);
     }
   }
 
@@ -577,9 +607,13 @@ export default function CustomersCrmPage() {
 
   const activeFilterCount =
     (tagFilter ? 1 : 0) +
-    (userRole !== "STAFF" && memberFilter !== "ALL" ? 1 : 0) +
+    (isManager && memberFilter !== "ALL" ? 1 : 0) +
     (sort !== "recent" ? 1 : 0) +
     (pageSize !== 20 ? 1 : 0);
+
+  const visibleSegments = isManager
+    ? SEGMENTS
+    : SEGMENTS.filter((s) => s.id !== "ARCHIVED");
 
   return (
     <div className="space-y-3 sm:space-y-4 min-w-0">
@@ -591,25 +625,29 @@ export default function CustomersCrmPage() {
             <span className="hidden sm:inline">Müşteri Yönetimi (CRM)</span>
           </h1>
           <p className="hidden sm:block text-xs sm:text-sm text-slate-500 mt-0.5">
-            Merkezi müşteri profilleri, segmentler, kronolojik aktivite geçmişi ve KVKK onam takibi.
+            {isStaff
+              ? "Size atanmış ve havuzdaki müşteri profilleri, aktivite geçmişi ve KVKK onam takibi."
+              : "Merkezi müşteri profilleri, segmentler, kronolojik aktivite geçmişi ve KVKK onam takibi."}
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <label className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-emerald-300 text-slate-700 text-xs font-semibold cursor-pointer transition-colors">
-            <Upload className="w-3.5 h-3.5 text-emerald-700" />
-            <span className="hidden sm:inline">CSV İçe Aktar</span>
-            <span className="sm:hidden">CSV</span>
-            <input
-              type="file"
-              accept=".csv,.txt"
-              onChange={handleCsvUpload}
-              className="sr-only"
-              aria-label="CSV müşteri dosyası yükle"
-            />
-          </label>
+          {isManager && (
+            <label className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-emerald-300 text-slate-700 text-xs font-semibold cursor-pointer transition-colors">
+              <Upload className="w-3.5 h-3.5 text-emerald-700" />
+              <span className="hidden sm:inline">CSV İçe Aktar</span>
+              <span className="sm:hidden">CSV</span>
+              <input
+                type="file"
+                accept=".csv,.txt"
+                onChange={handleCsvUpload}
+                className="sr-only"
+                aria-label="CSV müşteri dosyası yükle"
+              />
+            </label>
+          )}
 
-          {userRole !== "STAFF" && (
+          {isManager && (
             <button
               type="button"
               onClick={() => setCampaignOpen(true)}
@@ -746,7 +784,7 @@ export default function CustomersCrmPage() {
                 ))}
               </select>
 
-              {userRole !== "STAFF" && (
+              {isManager && (
                 <select
                   aria-label="Sorumlu personel filtresi"
                   value={memberFilter}
@@ -799,7 +837,7 @@ export default function CustomersCrmPage() {
 
           {/* Segments Horizontal Bar */}
           <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
-            {SEGMENTS.map((seg) => (
+            {visibleSegments.map((seg) => (
               <button
                 key={seg.id}
                 type="button"
@@ -1040,6 +1078,17 @@ export default function CustomersCrmPage() {
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
+                        {isStaff && !detail.contact.assignedMembership && currentMembershipId && (
+                          <button
+                            type="button"
+                            onClick={handleClaimCustomer}
+                            disabled={claiming}
+                            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-60"
+                          >
+                            <UserCheck className="w-3.5 h-3.5" />
+                            <span>{claiming ? "Alınıyor..." : "Üzerime Al"}</span>
+                          </button>
+                        )}
                         <Link
                           href="/inbox"
                           title="WhatsApp Gelen Kutusunda Aç"
@@ -1048,7 +1097,7 @@ export default function CustomersCrmPage() {
                         >
                           <MessageSquare className="w-4 h-4" />
                         </Link>
-                        {userRole !== "STAFF" && (
+                        {isManager && (
                           <button
                             type="button"
                             title="Müşteriyi Arşivle / Sil"
@@ -1147,14 +1196,20 @@ export default function CustomersCrmPage() {
                           id="crm-edit-phone"
                           type="tel"
                           required
+                          disabled={isStaff}
                           value={editPhone}
                           onChange={(e) => setEditPhone(e.target.value)}
                           placeholder="+90 5XX XXX XX XX"
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
                         />
+                        {isStaff && (
+                          <p className="text-[11px] text-slate-400 mt-1">
+                            Telefon numarası değişikliği yalnızca yönetici tarafından yapılabilir.
+                          </p>
+                        )}
                       </div>
 
-                      {userRole !== "STAFF" && (
+                      {isManager && (
                         <div>
                           <label
                             htmlFor="crm-edit-member"
@@ -1472,7 +1527,7 @@ export default function CustomersCrmPage() {
                 />
               </div>
 
-              {userRole !== "STAFF" && (
+              {isManager ? (
                 <div>
                   <label
                     htmlFor="crm-create-member"
@@ -1493,6 +1548,10 @@ export default function CustomersCrmPage() {
                       </option>
                     ))}
                   </select>
+                </div>
+              ) : (
+                <div className="px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/70 text-[11px] text-emerald-800 font-medium">
+                  Eklediğiniz yeni müşteri otomatik olarak size atanır.
                 </div>
               )}
 
