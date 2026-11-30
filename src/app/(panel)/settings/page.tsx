@@ -1,7 +1,19 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ShieldCheck, Save, UserX, FileText, Building2, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import {
+  ShieldCheck,
+  Save,
+  UserX,
+  FileText,
+  Building2,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Download,
+  DatabaseBackup,
+  FileSpreadsheet,
+} from "lucide-react";
 import { formatDateTR, formatTimeTR } from "@/lib/utils";
 import { HelpBubble } from "@/components/HelpBubble";
 import { CustomScroll } from "@/components/CustomScroll";
@@ -165,6 +177,46 @@ export default function SettingsPage() {
 
   const [pendingAnonymize, setPendingAnonymize] = useState<{ id: string; name: string } | null>(null);
   const [anonymizing, setAnonymizing] = useState(false);
+  const [downloadingBackup, setDownloadingBackup] = useState<"json" | "csv" | null>(null);
+
+  async function downloadBackup(format: "json" | "csv") {
+    setDownloadingBackup(format);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/settings/backup?format=${format}`);
+      if (!res.ok) {
+        const json = await res.json().catch(() => null);
+        showFeedback("error", json?.error ?? "Yedek dosyası indirilemedi.");
+        return;
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") ?? "";
+      const fileMatch = /filename="([^"]+)"/.exec(disposition);
+      const filename =
+        fileMatch?.[1] ?? `takwimo-yedek-${new Date().toISOString().slice(0, 10)}.${format}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showFeedback(
+        "success",
+        format === "json"
+          ? "Tam veri yedeği (JSON) indirildi."
+          : "Müşteri ve randevu listesi (Excel/CSV) indirildi."
+      );
+      await load();
+    } catch {
+      showFeedback("error", "Bağlantı hatası nedeniyle yedek indirilemedi.");
+    } finally {
+      setDownloadingBackup(null);
+    }
+  }
+
+  const lastBackupLog = data?.auditLogs.find((l) => l.action === "TENANT_BACKUP_EXPORTED") ?? null;
 
   async function anonymizeContact(contactId: string) {
     setAnonymizing(true);
@@ -444,41 +496,101 @@ export default function SettingsPage() {
           </div>
         </form>
 
-        {/* KVKK Anonymization */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 h-fit">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-emerald-600" />
-              <h2 className="font-semibold text-slate-900">KVKK Unutulma Hakkı (Anonimleştirme)</h2>
+        {/* Right Column: KVKK + Branches + Daily Backup */}
+        <div className="space-y-4 sm:space-y-6">
+          {/* KVKK Anonymization */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 h-fit">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                <h2 className="font-semibold text-slate-900">KVKK Unutulma Hakkı (Anonimleştirme)</h2>
+              </div>
+              <HelpBubble
+                title="Müşteri Bilgilerini Gizleme"
+                text="Bir müşteriniz 'telefon numaramı ve adımı sistemden silin' derse, isminin yanındaki Anonimleştir butonuna basın. Adı ve numarası kalıcı olarak gizlenir."
+              />
             </div>
-            <HelpBubble
-              title="Müşteri Bilgilerini Gizleme"
-              text="Bir müşteriniz 'telefon numaramı ve adımı sistemden silin' derse, isminin yanındaki Anonimleştir butonuna basın. Adı ve numarası kalıcı olarak gizlenir."
-            />
-          </div>
-          <p className="text-xs text-slate-500">
-            Müşteri talebi halinde ad, telefon ve mesaj içerikleri geri döndürülemez biçimde anonimleştirilir.
-          </p>
-          <CustomScroll variant="light" className="max-h-80">
-            <div className="divide-y divide-slate-100 pr-2">
-              {data?.contacts.map((c) => (
-                <div key={c.id} className="py-2.5 flex items-center justify-between text-xs">
-                  <div>
-                    <p className="font-semibold text-slate-800">{c.name}</p>
-                    <p className="text-slate-500">{c.phoneE164}</p>
+            <p className="text-xs text-slate-500">
+              Müşteri talebi halinde ad, telefon ve mesaj içerikleri geri döndürülemez biçimde anonimleştirilir.
+            </p>
+            <CustomScroll variant="light" className="max-h-72">
+              <div className="divide-y divide-slate-100 pr-2">
+                {data?.contacts.map((c) => (
+                  <div key={c.id} className="py-2.5 flex items-center justify-between text-xs">
+                    <div>
+                      <p className="font-semibold text-slate-800">{c.name}</p>
+                      <p className="text-slate-500">{c.phoneE164}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPendingAnonymize({ id: c.id, name: c.name })}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-medium"
+                    >
+                      <UserX className="w-3.5 h-3.5" />
+                      Anonimleştir
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setPendingAnonymize({ id: c.id, name: c.name })}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-medium"
-                  >
-                    <UserX className="w-3.5 h-3.5" />
-                    Anonimleştir
-                  </button>
-                </div>
-              ))}
+                ))}
+              </div>
+            </CustomScroll>
+          </div>
+
+          {/* Multi-Branch Management */}
+          <BranchManager />
+
+          {/* Daily Data Backup */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <DatabaseBackup className="w-4 h-4 text-emerald-700" />
+                  <span>Günlük Veri Yedekleme</span>
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Müşteri, randevu, hizmet, şube ve paket verilerinizi dilediğiniz an bilgisayarınıza yedekleyin.
+                </p>
+              </div>
             </div>
-          </CustomScroll>
+
+            {lastBackupLog && (
+              <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex items-center justify-between">
+                <span>Son yedek alma:</span>
+                <span className="font-semibold text-slate-800">
+                  {formatDateTR(lastBackupLog.createdAt)} {formatTimeTR(lastBackupLog.createdAt)}
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={downloadingBackup !== null}
+                onClick={() => downloadBackup("json")}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors disabled:opacity-60"
+              >
+                {downloadingBackup === "json" ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                {downloadingBackup === "json" ? "Hazırlanıyor..." : "Tam Yedek İndir (JSON)"}
+              </button>
+
+              <button
+                type="button"
+                disabled={downloadingBackup !== null}
+                onClick={() => downloadBackup("csv")}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors disabled:opacity-60"
+              >
+                {downloadingBackup === "csv" ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                )}
+                {downloadingBackup === "csv" ? "Hazırlanıyor..." : "Müşteri & Randevu (Excel)"}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -503,8 +615,6 @@ export default function SettingsPage() {
           ))}
         </div>
       </div>
-
-      <BranchManager />
 
       <ConfirmDialog
         open={Boolean(pendingAnonymize)}

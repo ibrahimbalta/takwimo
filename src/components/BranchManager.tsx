@@ -33,7 +33,10 @@ export function BranchManager() {
   }, []);
 
   useEffect(() => {
-    load();
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [load]);
 
   async function handleAdd(e: React.FormEvent) {
@@ -88,7 +91,7 @@ export function BranchManager() {
         </div>
       )}
 
-      <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+      <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <input
           type="text"
           required
