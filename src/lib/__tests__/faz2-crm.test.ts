@@ -72,6 +72,19 @@ describe("FAZ 2 / Modül C — Premium CRM & Müşteri Yönetimi", () => {
       createdId = createdJson.contact.id;
       expect(createdId).toBeTruthy();
 
+      // 2b. Duplicate phone rejected with 409 (never overwrites existing contact)
+      const dupCreateRes = await customersPOST(
+        new NextRequest("http://localhost:3000/api/customers", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: "Üzerine Yazma Denemesi",
+            phoneE164: testPhone,
+          }),
+        })
+      );
+      expect(dupCreateRes.status).toBe(409);
+
       // 3. Paginated list + search + segment + sort
       const listRes = await customersGET(
         new NextRequest(

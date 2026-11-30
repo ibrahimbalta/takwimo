@@ -242,7 +242,7 @@ export async function POST(req: NextRequest) {
 
     const existingContact = await prisma.contact.findUnique({
       where: { tenantId_phoneE164: { tenantId: session.tenantId, phoneE164 } },
-      select: { id: true, anonymizedAt: true },
+      select: { id: true, name: true, anonymizedAt: true },
     });
 
     if (existingContact) {
@@ -260,9 +260,14 @@ export async function POST(req: NextRequest) {
           );
         }
       }
-    } else {
-      await assertContactLimit(session.tenantId, 1);
+      throw new ApiError(
+        409,
+        `Bu telefon numarası ile kayıtlı bir müşteri zaten var (${existingContact.name}). Mevcut kaydın üzerine yazılmaması için lütfen farklı bir numara girin.`,
+        "DUPLICATE_PHONE"
+      );
     }
+
+    await assertContactLimit(session.tenantId, 1);
 
     if (effectiveAssignedMembershipId && session.role !== "STAFF") {
       const targetMember = await prisma.membership.findFirst({
@@ -278,14 +283,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const contact = await prisma.contact.upsert({
-      where: { tenantId_phoneE164: { tenantId: session.tenantId, phoneE164 } },
-      update: {
-        name: parsed.data.name.trim(),
-        ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes.trim() || null } : {}),
-        ...(parsed.data.tags !== undefined ? { tags: parsed.data.tags.trim() } : {}),
-      },
-      create: {
+    const contact = await prisma.contact.create({
+      data: {
         tenantId: session.tenantId,
         name: parsed.data.name.trim(),
         phoneE164,
